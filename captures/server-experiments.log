@@ -1,0 +1,25 @@
+2026-11-16T16:54:54.275Z [INFO] TCP chat server listening on 127.0.0.1:5055
+2026-11-16T16:54:54.276Z [INFO] HTTP/WebSocket server listening on 127.0.0.1:8085
+2026-11-16T16:54:56.257Z [INFO] CONNECT    #1 tcp from 127.0.0.1:45810 (open connections: 1)
+2026-11-16T16:54:56.261Z [INFO] JOIN       #1 alice via tcp 127.0.0.1:45810
+2026-11-16T16:54:56.962Z [INFO] FIN        #1 127.0.0.1:45810 closed its side gracefully
+2026-11-16T16:54:56.963Z [INFO] DISCONNECT #1 alice 127.0.0.1:45810 reason=closed (open connections: 0)
+2026-11-16T16:54:59.192Z [INFO] CONNECT    #2 tcp from 127.0.0.1:45818 (open connections: 1)
+2026-11-16T16:54:59.192Z [INFO] JOIN       #2 bob via tcp 127.0.0.1:45818
+2026-11-16T16:55:01.208Z [INFO] FIN        #2 127.0.0.1:45818 closed its side gracefully
+2026-11-16T16:55:01.208Z [INFO] DISCONNECT #2 bob 127.0.0.1:45818 reason=closed (open connections: 0)
+2026-11-16T16:55:05.892Z [INFO] CONNECT    #3 tcp from 127.0.0.1:40502 (open connections: 1)
+2026-11-16T16:55:05.893Z [INFO] JOIN       #3 carol via tcp 127.0.0.1:40502
+2026-11-16T16:55:06.495Z [INFO] FIN        #3 127.0.0.1:40502 closed its side gracefully
+2026-11-16T16:55:06.495Z [INFO] DISCONNECT #3 carol 127.0.0.1:40502 reason=closed (open connections: 0)
+2026-11-16T16:55:08.554Z [INFO] CONNECT    #4 tcp from 127.0.0.1:40516 (open connections: 1)
+2026-11-16T16:55:08.555Z [INFO] JOIN       #4 dave via tcp 127.0.0.1:40516
+2026-11-16T16:55:09.158Z [WARN] SOCKET-ERR #4 127.0.0.1:40516 ECONNRESET
+2026-11-16T16:55:09.158Z [INFO] DISCONNECT #4 dave 127.0.0.1:40516 reason=error/reset (open connections: 0)
+2026-11-16T16:55:10.535Z [INFO] CONNECT    #5 tcp from 127.0.0.1:50772 (open connections: 1)
+2026-11-16T16:55:12.584Z [INFO] FIN        #5 127.0.0.1:50772 closed its side gracefully
+2026-11-16T16:55:12.584Z [INFO] DISCONNECT #5 (not joined) 127.0.0.1:50772 reason=closed (open connections: 0)
+2026-11-16T16:55:12.618Z [INFO] CONNECT    #6 tcp from 127.0.0.1:50788 (open connections: 1)
+2026-11-16T16:55:16.011Z [INFO] FIN        #6 127.0.0.1:50788 closed its side gracefully
+2026-11-16T16:55:16.012Z [INFO] DISCONNECT #6 (not joined) 127.0.0.1:50788 reason=closed (open connections: 0)
+2026-11-16T16:55:39.133Z [INFO] SIGTERM received - notifying clients and shutting down

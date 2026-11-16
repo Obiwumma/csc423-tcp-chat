@@ -1,0 +1,23 @@
+# systemd unit: keeps the chat server running, restarts it if it crashes,
+# and starts it automatically when the VM boots.
+# Installed by deploy/setup-vm.sh to /etc/systemd/system/tcp-chat.service
+[Unit]
+Description=CSC 423 multi-user TCP chat server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=chat
+WorkingDirectory=/opt/tcp-chat
+EnvironmentFile=/etc/tcp-chat.env
+ExecStart=/usr/bin/node src/server.js
+Restart=on-failure
+RestartSec=3
+# basic hardening
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/var/log/tcp-chat
+
+[Install]
+WantedBy=multi-user.target

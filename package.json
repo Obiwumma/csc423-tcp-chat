@@ -1,0 +1,25 @@
+{
+  "name": "tcp-multi-user-chat",
+  "version": "1.0.0",
+  "description": "CSC 423: multi-user real-time chat over TCP sockets (raw TCP + WebSocket), deployable to Azure/AWS",
+  "main": "src/server.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "client": "node src/client.js",
+    "test": "node tests/run-tests.js",
+    "compare:udp": "node experiments/compare.js local --proto udp --count 100",
+    "compare:tcp": "node experiments/compare.js local --proto tcp --count 100"
+  },
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.23.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,1 @@
+    retransmitted segments: 10   duplicate ACKs: 5

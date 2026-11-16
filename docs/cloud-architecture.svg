@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#33413f"/></marker>
+  </defs>
+  <rect width="1000" height="600" fill="#ffffff"/>
+  <text x="500" y="36" text-anchor="middle" font-size="22" font-weight="700" fill="#1d2a2a">Cloud deployment architecture (Microsoft Azure)</text>
+
+  <!-- internet clients -->
+  <g font-size="14" fill="#1d2a2a">
+    <rect x="20" y="90" width="200" height="70" rx="10" fill="#e6f2ef" stroke="#0f6e5c"/>
+    <text x="120" y="120" text-anchor="middle" font-weight="700">User A - laptop</text>
+    <text x="120" y="142" text-anchor="middle" font-size="12">terminal client (raw TCP)</text>
+
+    <rect x="20" y="190" width="200" height="70" rx="10" fill="#eef0fb" stroke="#2457a8"/>
+    <text x="120" y="220" text-anchor="middle" font-weight="700">User B - browser</text>
+    <text x="120" y="242" text-anchor="middle" font-size="12">http://&lt;IP&gt;:8080</text>
+
+    <rect x="20" y="290" width="200" height="70" rx="10" fill="#eef0fb" stroke="#2457a8"/>
+    <text x="120" y="320" text-anchor="middle" font-weight="700">User C - phone</text>
+    <text x="120" y="342" text-anchor="middle" font-size="12">browser, WebSocket</text>
+
+    <rect x="20" y="430" width="200" height="70" rx="10" fill="#fdf0ee" stroke="#b3261e"/>
+    <text x="120" y="460" text-anchor="middle" font-weight="700">Admin (you)</text>
+    <text x="120" y="482" text-anchor="middle" font-size="12">SSH, from your IP only</text>
+  </g>
+
+  <ellipse cx="330" cy="300" rx="28" ry="210" fill="#f3f3f3" stroke="#999" stroke-dasharray="6 4"/>
+  <text x="330" y="305" text-anchor="middle" font-size="13" fill="#555" transform="rotate(-90 330 305)">Public Internet</text>
+
+  <!-- azure box -->
+  <rect x="380" y="70" width="600" height="500" rx="14" fill="#f2f7fc" stroke="#0a5ea8" stroke-width="2"/>
+  <text x="400" y="98" font-size="15" font-weight="700" fill="#0a5ea8">Azure resource group: csc423-chat-rg (region: e.g. South Africa North)</text>
+
+  <rect x="410" y="120" width="190" height="80" rx="8" fill="#fff" stroke="#0a5ea8"/>
+  <text x="505" y="148" text-anchor="middle" font-size="14" font-weight="700">Public IP address</text>
+  <text x="505" y="168" text-anchor="middle" font-size="12">static, e.g. 20.x.x.x</text>
+  <text x="505" y="186" text-anchor="middle" font-size="12">network entry point</text>
+
+  <rect x="410" y="230" width="190" height="150" rx="8" fill="#fff7e6" stroke="#b37400"/>
+  <text x="505" y="256" text-anchor="middle" font-size="14" font-weight="700">Network Security Group</text>
+  <text x="505" y="276" text-anchor="middle" font-size="12">(cloud firewall, inbound)</text>
+  <text x="420" y="300" font-size="12">ALLOW TCP 5000  from Any</text>
+  <text x="420" y="318" font-size="12">ALLOW TCP 8080  from Any</text>
+  <text x="420" y="336" font-size="12">ALLOW TCP 22    from My IP</text>
+  <text x="420" y="354" font-size="12">DENY everything else</text>
+  <text x="420" y="372" font-size="12" fill="#777">(UDP not exposed)</text>
+
+  <rect x="640" y="120" width="320" height="420" rx="10" fill="#fff" stroke="#0a5ea8"/>
+  <text x="800" y="146" text-anchor="middle" font-size="14" font-weight="700">Virtual Network / subnet 10.0.0.0/24</text>
+  <rect x="660" y="160" width="280" height="360" rx="8" fill="#eef6ff" stroke="#0a5ea8"/>
+  <text x="800" y="186" text-anchor="middle" font-size="14" font-weight="700">Azure VM  Standard_B1s</text>
+  <text x="800" y="204" text-anchor="middle" font-size="12">Ubuntu 24.04 LTS, private IP 10.0.0.4</text>
+  <text x="800" y="222" text-anchor="middle" font-size="12">host firewall: ufw (22, 5000, 8080)</text>
+
+  <rect x="680" y="240" width="240" height="190" rx="8" fill="#fff" stroke="#0f6e5c"/>
+  <text x="800" y="264" text-anchor="middle" font-size="13" font-weight="700">systemd service: tcp-chat</text>
+  <text x="800" y="284" text-anchor="middle" font-size="12">node src/server.js (user: chat)</text>
+  <rect x="695" y="300" width="100" height="50" rx="6" fill="#e6f2ef" stroke="#0f6e5c"/>
+  <text x="745" y="322" text-anchor="middle" font-size="12" font-weight="700">TCP :5000</text>
+  <text x="745" y="340" text-anchor="middle" font-size="11">raw sockets</text>
+  <rect x="805" y="300" width="100" height="50" rx="6" fill="#eef0fb" stroke="#2457a8"/>
+  <text x="855" y="322" text-anchor="middle" font-size="12" font-weight="700">TCP :8080</text>
+  <text x="855" y="340" text-anchor="middle" font-size="11">HTTP + WS</text>
+  <text x="800" y="376" text-anchor="middle" font-size="12">config: /etc/tcp-chat.env</text>
+  <text x="800" y="394" text-anchor="middle" font-size="12">logs: journalctl / server.log</text>
+  <text x="800" y="412" text-anchor="middle" font-size="12">auto-restart on crash/reboot</text>
+
+  <rect x="680" y="445" width="240" height="60" rx="8" fill="#fff" stroke="#999"/>
+  <text x="800" y="470" text-anchor="middle" font-size="12" font-weight="700">OS disk (managed disk)</text>
+  <text x="800" y="488" text-anchor="middle" font-size="12">code cloned from GitHub to /opt/tcp-chat</text>
+
+  <!-- arrows -->
+  <g stroke="#33413f" stroke-width="2" fill="none">
+    <path d="M220 125 L410 160" marker-end="url(#a)"/>
+    <path d="M220 225 L410 165" marker-end="url(#a)"/>
+    <path d="M220 325 L410 170" marker-end="url(#a)"/>
+    <path d="M220 465 C330 470 360 300 410 300" stroke="#b3261e" marker-end="url(#a)"/>
+    <path d="M505 200 L505 230" marker-end="url(#a)"/>
+    <path d="M600 325 L695 325" marker-end="url(#a)"/>
+    <path d="M600 290 C690 270 820 270 855 300" marker-end="url(#a)"/>
+  </g>
+  <text x="226" y="112" font-size="11" fill="#0f6e5c">TCP :5000</text>
+  <text x="226" y="212" font-size="11" fill="#2457a8">TCP :8080</text>
+  <text x="226" y="455" font-size="11" fill="#b3261e">TCP :22</text>
+  <text x="680" y="560" font-size="11" fill="#555">Azure maps the public IP to the VM's private IP (NAT).</text>
+  <text x="20" y="590" font-size="11" fill="#555">Every arrow is a separate TCP connection identified by (client IP, client port, public IP, server port). No TLS: traffic is plaintext (see report, Security).</text>
+</svg>

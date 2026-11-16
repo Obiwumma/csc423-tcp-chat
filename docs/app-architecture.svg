@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#33413f"/></marker>
+  </defs>
+  <rect width="1000" height="560" fill="#ffffff"/>
+  <text x="500" y="36" text-anchor="middle" font-size="22" font-weight="700" fill="#1d2a2a">Application architecture: one server, two TCP ports, one chat room</text>
+
+  <!-- clients -->
+  <g font-size="14" fill="#1d2a2a">
+    <rect x="30" y="80" width="250" height="80" rx="10" fill="#e6f2ef" stroke="#0f6e5c"/>
+    <text x="155" y="112" text-anchor="middle" font-weight="700">Terminal client (Node.js)</text>
+    <text x="155" y="134" text-anchor="middle">src/client.js  - net.connect()</text>
+    <text x="155" y="152" text-anchor="middle" font-size="12" fill="#55605d">ephemeral port e.g. 54321</text>
+
+    <rect x="30" y="185" width="250" height="80" rx="10" fill="#e6f2ef" stroke="#0f6e5c"/>
+    <text x="155" y="217" text-anchor="middle" font-weight="700">Terminal client #2</text>
+    <text x="155" y="239" text-anchor="middle">src/client.js</text>
+    <text x="155" y="257" text-anchor="middle" font-size="12" fill="#55605d">ephemeral port e.g. 54400</text>
+
+    <rect x="30" y="320" width="250" height="80" rx="10" fill="#eef0fb" stroke="#2457a8"/>
+    <text x="155" y="352" text-anchor="middle" font-weight="700">Browser client</text>
+    <text x="155" y="374" text-anchor="middle">public/index.html - new WebSocket()</text>
+    <text x="155" y="392" text-anchor="middle" font-size="12" fill="#55605d">Chrome / Edge / phone</text>
+
+    <rect x="30" y="425" width="250" height="80" rx="10" fill="#eef0fb" stroke="#2457a8"/>
+    <text x="155" y="457" text-anchor="middle" font-weight="700">Browser client #2</text>
+    <text x="155" y="479" text-anchor="middle">public/index.html</text>
+  </g>
+
+  <!-- arrows -->
+  <g stroke="#33413f" stroke-width="2" fill="none">
+    <path d="M280 120 L560 190" marker-end="url(#a)" marker-start="url(#a)"/>
+    <path d="M280 225 L560 205" marker-end="url(#a)" marker-start="url(#a)"/>
+    <path d="M280 360 L560 370" marker-end="url(#a)" marker-start="url(#a)"/>
+    <path d="M280 465 L560 385" marker-end="url(#a)" marker-start="url(#a)"/>
+  </g>
+  <g font-size="13" fill="#0f6e5c" font-weight="600">
+    <text x="300" y="112">raw TCP, newline-delimited JSON</text>
+    <text x="300" y="128" font-weight="400" fill="#55605d">{"type":"chat","text":"hi"}\n</text>
+  </g>
+  <g font-size="13" fill="#2457a8" font-weight="600">
+    <text x="300" y="300">HTTP GET / (page), then</text>
+    <text x="300" y="316">HTTP Upgrade -> WebSocket over TCP</text>
+    <text x="300" y="332" font-weight="400" fill="#55605d">WebSocket frames carry the JSON</text>
+  </g>
+
+  <!-- server -->
+  <rect x="560" y="80" width="410" height="440" rx="12" fill="#faf7f0" stroke="#1d2a2a" stroke-width="2"/>
+  <text x="765" y="108" text-anchor="middle" font-size="16" font-weight="700" fill="#1d2a2a">Chat server process (node src/server.js)</text>
+
+  <rect x="580" y="140" width="170" height="100" rx="8" fill="#e6f2ef" stroke="#0f6e5c"/>
+  <text x="665" y="166" text-anchor="middle" font-size="14" font-weight="700">TCP listener</text>
+  <text x="665" y="186" text-anchor="middle" font-size="13">port 5000</text>
+  <text x="665" y="206" text-anchor="middle" font-size="12">net.createServer()</text>
+  <text x="665" y="224" text-anchor="middle" font-size="12">LineFramer (framing)</text>
+
+  <rect x="580" y="320" width="170" height="100" rx="8" fill="#eef0fb" stroke="#2457a8"/>
+  <text x="665" y="346" text-anchor="middle" font-size="14" font-weight="700">HTTP + WebSocket</text>
+  <text x="665" y="366" text-anchor="middle" font-size="13">port 8080</text>
+  <text x="665" y="386" text-anchor="middle" font-size="12">http + ws library</text>
+  <text x="665" y="404" text-anchor="middle" font-size="12">(framing done by WS)</text>
+
+  <rect x="780" y="200" width="170" height="160" rx="8" fill="#fff" stroke="#8a6d1f"/>
+  <text x="865" y="226" text-anchor="middle" font-size="14" font-weight="700">ChatRoom (room.js)</text>
+  <text x="865" y="250" text-anchor="middle" font-size="12">user list</text>
+  <text x="865" y="268" text-anchor="middle" font-size="12">validation</text>
+  <text x="865" y="286" text-anchor="middle" font-size="12">group broadcast</text>
+  <text x="865" y="304" text-anchor="middle" font-size="12">private messages (dm)</text>
+  <text x="865" y="322" text-anchor="middle" font-size="12">join / leave events</text>
+  <text x="865" y="340" text-anchor="middle" font-size="12">@bot (bot.js)</text>
+
+  <g stroke="#8a6d1f" stroke-width="2" fill="none">
+    <path d="M750 190 L780 250" marker-end="url(#a)"/>
+    <path d="M750 370 L780 310" marker-end="url(#a)"/>
+  </g>
+  <text x="765" y="460" text-anchor="middle" font-size="12" fill="#55605d">logger.js -&gt; console / server.log (connect, join, FIN, RST, errors)</text>
+  <text x="765" y="480" text-anchor="middle" font-size="12" fill="#55605d">Each client = its own socket: (client IP, client port, server IP, server port)</text>
+  <text x="500" y="545" text-anchor="middle" font-size="12" fill="#55605d">Both doors are TCP. Port 5000: our code splits the byte stream into messages. Port 8080: the WebSocket protocol does it.</text>
+</svg>

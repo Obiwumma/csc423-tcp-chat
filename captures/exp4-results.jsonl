@@ -1,0 +1,10 @@
+{"test":"rtt","label":"baseline","samples":100,"minMs":0.146,"avgMs":0.307,"p95Ms":0.421,"maxMs":1.028}
+{"test":"rtt","label":"5% loss","samples":100,"minMs":0.218,"avgMs":13.722,"p95Ms":223.946,"maxMs":227.206}
+[sink] listening on 6003
+{"test":"throughput","label":"baseline","bytes":104857600,"seconds":0.069,"MBps":1519.68,"Mbps":12157.4}
+[sink] listening on 6003
+{"test":"throughput","label":"1% loss","bytes":20971520,"seconds":0.029,"MBps":723.16,"Mbps":5785.25}
+[sink] listening on 6004
+[sink] not reading for 3000 ms (receiver is "slow")
+[sink] reading again
+{"test":"throughput","label":"slow receiver","bytes":52428800,"seconds":3.042,"MBps":17.23,"Mbps":137.88}

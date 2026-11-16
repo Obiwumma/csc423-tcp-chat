@@ -1,0 +1,10 @@
+2026-11-16T16:54:56.962Z [INFO] FIN        #1 127.0.0.1:45810 closed its side gracefully
+2026-11-16T16:55:01.208Z [INFO] FIN        #2 127.0.0.1:45818 closed its side gracefully
+2026-11-16T16:55:05.893Z [INFO] JOIN       #3 carol via tcp 127.0.0.1:40502
+2026-11-16T16:55:06.495Z [INFO] FIN        #3 127.0.0.1:40502 closed its side gracefully
+2026-11-16T16:55:06.495Z [INFO] DISCONNECT #3 carol 127.0.0.1:40502 reason=closed (open connections: 0)
+2026-11-16T16:55:08.555Z [INFO] JOIN       #4 dave via tcp 127.0.0.1:40516
+2026-11-16T16:55:09.158Z [WARN] SOCKET-ERR #4 127.0.0.1:40516 ECONNRESET
+2026-11-16T16:55:09.158Z [INFO] DISCONNECT #4 dave 127.0.0.1:40516 reason=error/reset (open connections: 0)
+2026-11-16T16:55:12.584Z [INFO] FIN        #5 127.0.0.1:50772 closed its side gracefully
+2026-11-16T16:55:16.011Z [INFO] FIN        #6 127.0.0.1:50788 closed its side gracefully

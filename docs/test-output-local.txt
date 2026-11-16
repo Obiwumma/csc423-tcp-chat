@@ -1,0 +1,127 @@
+Testing server at 127.0.0.1 (TCP 5101, WebSocket 8181)
+
+PASS  Framer: one message split across many reads is reassembled
+PASS  Framer: several messages in one read are separated
+PASS  Framer: a multi-byte UTF-8 character split between reads survives
+PASS  TCP: join message sent 1 byte at a time (split across many TCP segments)
+PASS  TCP: join + 2 chats combined in ONE write are all processed in order
+PASS  Malformed input is rejected with an error and the connection stays usable
+PASS  Username validation: invalid, reserved and duplicate names are refused
+PASS  Text validation: empty and over-long messages are refused
+PASS  A line longer than 8 KB without a newline closes only that connection
+PASS  Three simultaneous clients all receive each other's group messages
+PASS  Private message (dm) reaches only the target and the sender
+PASS  Reconnect: a client leaves and rejoins with the same name while others stay connected
+PASS  Abrupt termination (TCP RST): server cleans up and notifies others
+PASS  Browser (WebSocket) user and terminal (raw TCP) user chat with each other
+PASS  Chatbot answers @bot commands
+PASS  HTTP page is served on the web port
+
+16/16 tests passed
+
+----- server log during tests -----
+2026-11-16T16:52:19.200Z [INFO] TCP chat server listening on 127.0.0.1:5101
+2026-11-16T16:52:19.202Z [INFO] HTTP/WebSocket server listening on 127.0.0.1:8181
+2026-11-16T16:52:19.763Z [INFO] CONNECT    #1 tcp from 127.0.0.1:40136 (open connections: 1)
+2026-11-16T16:52:19.971Z [INFO] JOIN       #1 split_rjm8c via tcp 127.0.0.1:40136
+2026-11-16T16:52:19.977Z [INFO] CONNECT    #2 tcp from 127.0.0.1:40148 (open connections: 2)
+2026-11-16T16:52:19.977Z [INFO] FIN        #1 127.0.0.1:40136 closed its side gracefully
+2026-11-16T16:52:19.978Z [INFO] DISCONNECT #1 split_rjm8c 127.0.0.1:40136 reason=closed (open connections: 1)
+2026-11-16T16:52:19.978Z [INFO] JOIN       #2 combo_p90hg via tcp 127.0.0.1:40148
+2026-11-16T16:52:19.979Z [INFO] CONNECT    #3 tcp from 127.0.0.1:40158 (open connections: 2)
+2026-11-16T16:52:19.980Z [INFO] FIN        #2 127.0.0.1:40148 closed its side gracefully
+2026-11-16T16:52:19.980Z [WARN] ERROR      #3 127.0.0.1:40158: Malformed JSON
+2026-11-16T16:52:19.980Z [WARN] ERROR      #3 127.0.0.1:40158: Message must be a JSON object
+2026-11-16T16:52:19.980Z [WARN] ERROR      #3 127.0.0.1:40158: Missing "type" field
+2026-11-16T16:52:19.980Z [WARN] ERROR      #3 127.0.0.1:40158: You must join with a username first
+2026-11-16T16:52:19.980Z [WARN] ERROR      #3 127.0.0.1:40158: You must join with a username first
+2026-11-16T16:52:19.980Z [WARN] ERROR      #3 127.0.0.1:40158: Malformed JSON
+2026-11-16T16:52:19.980Z [INFO] DISCONNECT #2 combo_p90hg 127.0.0.1:40148 reason=closed (open connections: 1)
+2026-11-16T16:52:20.280Z [INFO] JOIN       #3 valid_1lv8a via tcp 127.0.0.1:40158
+2026-11-16T16:52:20.281Z [INFO] CONNECT    #4 tcp from 127.0.0.1:40160 (open connections: 2)
+2026-11-16T16:52:20.282Z [INFO] FIN        #3 127.0.0.1:40158 closed its side gracefully
+2026-11-16T16:52:20.282Z [INFO] DISCONNECT #3 valid_1lv8a 127.0.0.1:40158 reason=closed (open connections: 1)
+2026-11-16T16:52:20.282Z [INFO] CONNECT    #5 tcp from 127.0.0.1:40166 (open connections: 2)
+2026-11-16T16:52:20.282Z [INFO] JOIN       #4 dup_qfjv4 via tcp 127.0.0.1:40160
+2026-11-16T16:52:20.282Z [WARN] ERROR      #5 127.0.0.1:40166: Username must be 2-16 characters: letters, digits or _
+2026-11-16T16:52:20.282Z [WARN] ERROR      #5 127.0.0.1:40166: Username must be 2-16 characters: letters, digits or _
+2026-11-16T16:52:20.282Z [WARN] ERROR      #5 127.0.0.1:40166: Username must be 2-16 characters: letters, digits or _
+2026-11-16T16:52:20.283Z [WARN] ERROR      #5 127.0.0.1:40166: That username is reserved
+2026-11-16T16:52:20.283Z [WARN] ERROR      #5 127.0.0.1:40166: Username already taken
+2026-11-16T16:52:20.283Z [INFO] CONNECT    #6 tcp from 127.0.0.1:40172 (open connections: 3)
+2026-11-16T16:52:20.284Z [INFO] FIN        #4 127.0.0.1:40160 closed its side gracefully
+2026-11-16T16:52:20.284Z [INFO] DISCONNECT #4 dup_qfjv4 127.0.0.1:40160 reason=closed (open connections: 2)
+2026-11-16T16:52:20.284Z [INFO] FIN        #5 127.0.0.1:40166 closed its side gracefully
+2026-11-16T16:52:20.284Z [INFO] JOIN       #6 txt_96i4p via tcp 127.0.0.1:40172
+2026-11-16T16:52:20.284Z [INFO] DISCONNECT #5 (not joined) 127.0.0.1:40166 reason=closed (open connections: 1)
+2026-11-16T16:52:20.284Z [WARN] ERROR      #6 127.0.0.1:40172: Message is empty
+2026-11-16T16:52:20.284Z [WARN] ERROR      #6 127.0.0.1:40172: Message longer than 500 characters
+2026-11-16T16:52:20.486Z [INFO] CONNECT    #7 tcp from 127.0.0.1:40178 (open connections: 2)
+2026-11-16T16:52:20.487Z [INFO] FIN        #6 127.0.0.1:40172 closed its side gracefully
+2026-11-16T16:52:20.487Z [INFO] DISCONNECT #6 txt_96i4p 127.0.0.1:40172 reason=closed (open connections: 1)
+2026-11-16T16:52:20.487Z [INFO] CONNECT    #8 tcp from 127.0.0.1:40192 (open connections: 2)
+2026-11-16T16:52:20.487Z [INFO] JOIN       #8 ok_cmsnp via tcp 127.0.0.1:40192
+2026-11-16T16:52:20.487Z [WARN] ERROR      #7 127.0.0.1:40178: Message too long (no newline found) - closing connection
+2026-11-16T16:52:20.488Z [INFO] FIN        #7 127.0.0.1:40178 closed its side gracefully
+2026-11-16T16:52:20.488Z [INFO] DISCONNECT #7 (not joined) 127.0.0.1:40178 reason=closed (open connections: 1)
+2026-11-16T16:52:20.689Z [INFO] CONNECT    #9 tcp from 127.0.0.1:40204 (open connections: 2)
+2026-11-16T16:52:20.690Z [INFO] CONNECT    #10 tcp from 127.0.0.1:40212 (open connections: 3)
+2026-11-16T16:52:20.690Z [INFO] FIN        #8 127.0.0.1:40192 closed its side gracefully
+2026-11-16T16:52:20.690Z [INFO] JOIN       #9 A_xtvds via tcp 127.0.0.1:40204
+2026-11-16T16:52:20.691Z [INFO] DISCONNECT #8 ok_cmsnp 127.0.0.1:40192 reason=closed (open connections: 2)
+2026-11-16T16:52:20.691Z [INFO] CONNECT    #11 tcp from 127.0.0.1:40222 (open connections: 3)
+2026-11-16T16:52:20.691Z [INFO] JOIN       #10 B_xtvds via tcp 127.0.0.1:40212
+2026-11-16T16:52:20.691Z [INFO] JOIN       #11 C_xtvds via tcp 127.0.0.1:40222
+2026-11-16T16:52:20.692Z [INFO] CONNECT    #12 tcp from 127.0.0.1:40238 (open connections: 4)
+2026-11-16T16:52:20.692Z [INFO] FIN        #9 127.0.0.1:40204 closed its side gracefully
+2026-11-16T16:52:20.692Z [INFO] FIN        #10 127.0.0.1:40212 closed its side gracefully
+2026-11-16T16:52:20.693Z [INFO] DISCONNECT #10 B_xtvds 127.0.0.1:40212 reason=closed (open connections: 3)
+2026-11-16T16:52:20.693Z [INFO] DISCONNECT #9 A_xtvds 127.0.0.1:40204 reason=closed (open connections: 2)
+2026-11-16T16:52:20.693Z [INFO] CONNECT    #13 tcp from 127.0.0.1:40244 (open connections: 3)
+2026-11-16T16:52:20.693Z [INFO] FIN        #11 127.0.0.1:40222 closed its side gracefully
+2026-11-16T16:52:20.693Z [INFO] JOIN       #12 pa_lrj1y via tcp 127.0.0.1:40238
+2026-11-16T16:52:20.693Z [INFO] DISCONNECT #11 C_xtvds 127.0.0.1:40222 reason=closed (open connections: 2)
+2026-11-16T16:52:20.693Z [INFO] CONNECT    #14 tcp from 127.0.0.1:40254 (open connections: 3)
+2026-11-16T16:52:20.693Z [INFO] JOIN       #13 pb_lrj1y via tcp 127.0.0.1:40244
+2026-11-16T16:52:20.695Z [INFO] JOIN       #14 pc_lrj1y via tcp 127.0.0.1:40254
+2026-11-16T16:52:20.897Z [INFO] CONNECT    #15 tcp from 127.0.0.1:40262 (open connections: 4)
+2026-11-16T16:52:20.897Z [INFO] CONNECT    #16 tcp from 127.0.0.1:40270 (open connections: 5)
+2026-11-16T16:52:20.897Z [INFO] FIN        #12 127.0.0.1:40238 closed its side gracefully
+2026-11-16T16:52:20.897Z [INFO] FIN        #13 127.0.0.1:40244 closed its side gracefully
+2026-11-16T16:52:20.897Z [INFO] FIN        #14 127.0.0.1:40254 closed its side gracefully
+2026-11-16T16:52:20.898Z [INFO] JOIN       #15 ra_0h6ul via tcp 127.0.0.1:40262
+2026-11-16T16:52:20.898Z [INFO] DISCONNECT #14 pc_lrj1y 127.0.0.1:40254 reason=closed (open connections: 4)
+2026-11-16T16:52:20.898Z [INFO] DISCONNECT #13 pb_lrj1y 127.0.0.1:40244 reason=closed (open connections: 3)
+2026-11-16T16:52:20.898Z [INFO] DISCONNECT #12 pa_lrj1y 127.0.0.1:40238 reason=closed (open connections: 2)
+2026-11-16T16:52:20.898Z [INFO] CONNECT    #17 tcp from 127.0.0.1:40284 (open connections: 3)
+2026-11-16T16:52:20.898Z [INFO] JOIN       #16 rb_0h6ul via tcp 127.0.0.1:40270
+2026-11-16T16:52:20.898Z [INFO] JOIN       #17 rc_0h6ul via tcp 127.0.0.1:40284
+2026-11-16T16:52:20.898Z [INFO] FIN        #17 127.0.0.1:40284 closed its side gracefully
+2026-11-16T16:52:20.898Z [INFO] DISCONNECT #17 rc_0h6ul 127.0.0.1:40284 reason=closed (open connections: 2)
+2026-11-16T16:52:20.898Z [INFO] CONNECT    #18 tcp from 127.0.0.1:40296 (open connections: 3)
+2026-11-16T16:52:20.898Z [INFO] JOIN       #18 rc_0h6ul via tcp 127.0.0.1:40296
+2026-11-16T16:52:20.899Z [INFO] CONNECT    #19 tcp from 127.0.0.1:40304 (open connections: 4)
+2026-11-16T16:52:20.899Z [INFO] FIN        #15 127.0.0.1:40262 closed its side gracefully
+2026-11-16T16:52:20.899Z [INFO] DISCONNECT #15 ra_0h6ul 127.0.0.1:40262 reason=closed (open connections: 3)
+2026-11-16T16:52:20.899Z [INFO] CONNECT    #20 tcp from 127.0.0.1:40314 (open connections: 4)
+2026-11-16T16:52:20.899Z [INFO] FIN        #16 127.0.0.1:40270 closed its side gracefully
+2026-11-16T16:52:20.899Z [INFO] FIN        #18 127.0.0.1:40296 closed its side gracefully
+2026-11-16T16:52:20.899Z [INFO] JOIN       #19 ka_gcbqc via tcp 127.0.0.1:40304
+2026-11-16T16:52:20.900Z [INFO] DISCONNECT #18 rc_0h6ul 127.0.0.1:40296 reason=closed (open connections: 3)
+2026-11-16T16:52:20.900Z [INFO] DISCONNECT #16 rb_0h6ul 127.0.0.1:40270 reason=closed (open connections: 2)
+2026-11-16T16:52:20.900Z [INFO] JOIN       #20 kb_gcbqc via tcp 127.0.0.1:40314
+2026-11-16T16:52:20.900Z [WARN] SOCKET-ERR #20 127.0.0.1:40314 ECONNRESET
+2026-11-16T16:52:20.900Z [INFO] DISCONNECT #20 kb_gcbqc 127.0.0.1:40314 reason=error/reset (open connections: 1)
+2026-11-16T16:52:20.901Z [INFO] CONNECT    #21 tcp from 127.0.0.1:40324 (open connections: 2)
+2026-11-16T16:52:20.901Z [INFO] FIN        #19 127.0.0.1:40304 closed its side gracefully
+2026-11-16T16:52:20.901Z [INFO] JOIN       #21 term_0wtn9 via tcp 127.0.0.1:40324
+2026-11-16T16:52:20.901Z [INFO] DISCONNECT #19 ka_gcbqc 127.0.0.1:40304 reason=closed (open connections: 1)
+2026-11-16T16:52:20.907Z [INFO] CONNECT    #22 websocket from 127.0.0.1:54902 (open connections: 2)
+2026-11-16T16:52:20.909Z [INFO] JOIN       #22 web_0wtn9 via websocket 127.0.0.1:54902
+2026-11-16T16:52:20.963Z [INFO] CONNECT    #23 tcp from 127.0.0.1:40334 (open connections: 3)
+2026-11-16T16:52:20.963Z [INFO] FIN        #21 127.0.0.1:40324 closed its side gracefully
+2026-11-16T16:52:20.963Z [INFO] DISCONNECT #21 term_0wtn9 127.0.0.1:40324 reason=closed (open connections: 2)
+2026-11-16T16:52:20.963Z [INFO] JOIN       #23 botq_a1ib2 via tcp 127.0.0.1:40334
+2026-11-16T16:52:20.964Z [INFO] DISCONNECT #22 web_0wtn9 127.0.0.1:54902 reason=websocket-close-1005 (open connections: 1)
+2026-11-16T16:52:20.991Z [INFO] FIN        #23 127.0.0.1:40334 closed its side gracefully
+2026-11-16T16:52:20.992Z [INFO] DISCONNECT #23 botq_a1ib2 127.0.0.1:40334 reason=closed (open connections: 0)
