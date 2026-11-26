@@ -1,7 +1,7 @@
 {
   "name": "tcp-multi-user-chat",
   "version": "1.0.0",
-  "description": "CSC 423: multi-user real-time chat over TCP sockets (raw TCP + WebSocket), deployable to Azure/AWS",
+  "description": "CSC 423: multi-user real-time chat over TCP sockets (raw TCP + WebSocket), deployed on AWS EC2",
   "main": "src/server.js",
   "directories": {
     "doc": "docs",

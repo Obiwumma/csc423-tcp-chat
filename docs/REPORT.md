@@ -3,8 +3,8 @@
 **Course:** CSC 423 – Data Communication and Networking
 **Department of Computer Science, Veritas University Abuja**
 **Name:** ______________________  **Matric No.:** ______________________
-**Repository:** https://github.com/<your-username>/csc423-tcp-chat
-**Deployed server:** `http://<PUBLIC_IP>:8080` (browser) · `<PUBLIC_IP>:5000` (raw TCP)
+**Repository:** https://github.com/Obiwumma/csc423-tcp-chat
+**Deployed server (AWS EC2, eu-north-1 Stockholm):** `http://13.60.236.188:8080` (browser) · `13.60.236.188:5000` (raw TCP)
 
 ---
 
@@ -41,7 +41,7 @@ This project is a real-time chat application in which several users connect to o
 **Technology:**
 - Node.js 22 (JavaScript): built-in `net` (TCP), `dgram` (UDP), `http`
 - The `ws` library (WebSocket)
-- Ubuntu 24.04 on a Microsoft Azure Standard_B1s VM
+- Ubuntu 24.04 on an Amazon Web Services (AWS) EC2 t3.micro instance
 - Wireshark, tcpdump and tshark for analysis
 
 ## 3. System architecture
@@ -219,14 +219,15 @@ Our experiment showed this directly: with 10% loss, UDP delivered **90 of 100** 
 An **IP address** identifies a host (network interface). A **port number** (16 bits, 0–65535) identifies a **process or service on that host**. Together they give process-to-process delivery, which is the transport layer's job. A **socket** is the operating-system object (and programming interface) for one end of a communication.
 
 - The server creates a **listening socket** bound to a well-known port (`0.0.0.0:5000`).
-- Each client's OS picks an **ephemeral port** (Linux uses 32768–60999), and the connection becomes the 4-tuple **(client IP, client port, server IP, server port)**. For example: `(102.89.x.x, 54321, 20.x.x.x, 5000)`.
+- Each client's OS picks an **ephemeral port** (Linux uses 32768–60999; Windows uses 49152–65535 by default), and the connection becomes the 4-tuple **(client IP, client port, server IP, server port)**. For example, from the deployed server's log: `(197.211.61.31, 4209, 13.60.236.188, 8080)`.
 - When a segment arrives, the kernel uses that 4-tuple to **demultiplex** it to the right connected socket, and so to the right process and buffer.
 - Thousands of clients can therefore use server port 5000 at once. Each connection differs in client IP and/or client port.
 
 In our deployment:
 - Port 5000 is the raw TCP chat service and port 8080 the HTTP/WebSocket service, both in the same process.
-- Azure translates the public IP to the VM's private IP (10.0.0.4) using NAT.
-- The NSG allows only those destination ports.
+- AWS translates the public IP 13.60.236.188 to the instance's private IP 172.31.36.240 using NAT at the Internet Gateway.
+- The security group `chat-sg` allows only those destination ports.
+- Two browser users, `kick` and `joe`, connected from the **same** public IP (197.211.61.31) but from different source ports (4209 and 4213). That is a home or campus NAT router sharing one IP. The server still told them apart, because their 4-tuples differ in the client port.
 
 `ss -ltnp` on the VM shows the two listening sockets. `ss -tnp` shows one established socket per connected client.
 
@@ -300,7 +301,7 @@ The whole sequence is automated in `experiments/run-experiments.sh`. Raw results
 
 All four experiments run with `sudo bash experiments/run-experiments.sh`. It starts a test copy of the server on 127.0.0.1:5055 and captures with `tcpdump`. Results are in `captures/`. Open the `.pcap` files in Wireshark.
 
-> **Screenshots:** open each `.pcap` in Wireshark, apply the filter shown, and annotate the fields named below. Insert the screenshots at the marked places. Repeat Experiment 1 against the cloud server (DEPLOYMENT.md §7) for an Internet capture.
+Each `.pcap` can be opened in Wireshark with the display filter given in its subsection. The screenshots below show those filtered views.
 
 ### 6.1 Experiment 1 – Connection establishment
 
@@ -319,7 +320,9 @@ All four experiments run with `sudo bash experiments/run-experiments.sh`. It sta
 - The SYN options carried **MSS** (65495 here because loopback MTU is 65536; about 1460 on Ethernet), **SACK permitted**, **timestamps** and **window scale** (factor 1024), which is why the third packet's window appears as 65536 after scaling.
 - The ports show demultiplexing: the server port is fixed, the client port is ephemeral.
 
-`[INSERT WIRESHARK SCREENSHOT – Experiment 1]`
+![Experiment 1 – three-way handshake in Wireshark](screenshots/exp1-handshake.png)
+
+*Figure 3 – Experiment 1: SYN, SYN-ACK, ACK with ports and sequence/acknowledgment numbers.*
 
 ### 6.2 Experiment 2 – Packet loss and retransmission
 
@@ -345,7 +348,9 @@ Example lines (`captures/exp2-retransmissions.txt`):
 - A "spurious" retransmission happens when the original wasn't lost but its ACK was (we also dropped packets in the reverse direction). The receiver discards the duplicate using the sequence number.
 - The application never saw any of this. It received a complete, ordered stream, only later.
 
-`[INSERT WIRESHARK SCREENSHOT – Experiment 2]`
+![Experiment 2 – retransmissions under 20% loss](screenshots/exp2-retransmission.png)
+
+*Figure 4 – Experiment 2: retransmissions and duplicate ACKs under 20% packet loss.*
 
 ### 6.3 Experiment 3 – Connection termination: normal vs abrupt
 
@@ -369,7 +374,13 @@ There is no FIN exchange: a single RST tears the connection down at once and any
 
 **Observation:** killing a client process normally (e.g. `kill`/Ctrl+C) usually produces a **FIN**, not an RST, because the OS closes the process's sockets gracefully. An RST appears when unread data is discarded, when a program resets the socket, or when a packet arrives for a connection that no longer exists. If the client machine loses power, **neither** is sent. Only keep-alive or the idle timeout detects it.
 
-`[INSERT WIRESHARK SCREENSHOTS – Experiment 3 (FIN and RST)]`
+![Experiment 3 – graceful close with FIN](screenshots/exp3-fin.png)
+
+*Figure 5 – Experiment 3a: graceful close (FIN, FIN-ACK, ACK).*
+
+![Experiment 3 – abrupt close with RST](screenshots/exp3-rst.png)
+
+*Figure 6 – Experiment 3b: abrupt close (a single RST).*
 
 ### 6.4 Experiment 4 – Flow control and performance
 
@@ -381,9 +392,11 @@ There is no FIN exchange: a single RST tears the connection down at once and any
 |---|---|---|---|---|
 | Baseline (loopback) | 0.146 | 0.307 | 0.421 | 1.028 |
 | 5% packet loss | 0.218 | 13.722 | 223.946 | 227.206 |
-| Laptop → Azure VM (fill in) | | | | |
+| Laptop (Wi-Fi) → AWS EC2 Stockholm, 50 pings | 195.409 | 267.244 | 301.445 | 746.671 |
 
-Most pings were unaffected by 5% loss. The few that lost a segment waited about 200 ms for a retransmission, which pulls up the average and p95. This matches Linux's 200 ms minimum RTO. To measure the Internet path, run `node experiments/perf.js rtt --host <PUBLIC_IP> --port 5000 --count 50` from your PC.
+Most pings were unaffected by 5% loss. The few that lost a segment waited about 200 ms for a retransmission, which pulls up the average and p95. This matches Linux's 200 ms minimum RTO.
+
+The Internet row (`node experiments/perf.js rtt --host 13.60.236.188 --port 5000 --count 50`, raw output in `captures/cloud-rtt.txt`) is roughly 1 000 times the loopback value. That is propagation delay over several thousand kilometres plus queuing in Wi-Fi and ISP networks. The minimum (195 ms) approximates the path's base delay. The single 747 ms outlier is most likely a Wi-Fi delay or a retransmission on the real path. For a chat user, ~0.27 s per round trip still feels instant.
 
 **(b) Throughput:** bulk transfer over one TCP connection (`perf.js bulk` → `perf.js sink`).
 
@@ -406,7 +419,9 @@ The receiver called `socket.pause()` and stopped reading for 3 seconds while the
 
 This is TCP **flow control** protecting a slow receiver, and it is why the transfer took 3.04 s instead of a fraction of a second.
 
-`[INSERT WIRESHARK SCREENSHOT – Experiment 4: Statistics → TCP Stream Graphs → Window Scaling, or the ZeroWindow packets]`
+![Experiment 4 – TCP ZeroWindow and Window Full](screenshots/exp4-zero-window.png)
+
+*Figure 7 – Experiment 4: the receiver advertises a zero window while paused; the sender sends window probes.*
 
 ## 7. Testing and results
 
@@ -423,7 +438,9 @@ This is TCP **flow control** protecting a slow receiver, and it is why the trans
 | Browser (WebSocket) ↔ terminal (TCP) | 14 | Pass |
 | Bot, HTTP page | 15–16 | Pass |
 
-The same suite can be run against the cloud server: `node tests/run-tests.js --host <PUBLIC_IP>`. Cloud tests C1–C10 are listed in the test log.
+**Against the deployed AWS server:** `node tests/run-tests.js --host 13.60.236.188 --tcp 5000 --web 8080`, run from the laptop over the Internet: **16/16 passed** (`docs/test-output-cloud.txt`). Cloud tests C1–C10 are in the test log.
+
+On the first cloud run, 2 tests failed while passing locally. Both had waited a fixed 200–300 ms for the server's error replies. With a 195–300 ms round trip to Stockholm, the replies simply hadn't arrived yet. The server was correct; the tests had assumed localhost timing. They now wait until the expected replies arrive (up to 3 s), and pass in both places. This is a small, real example of a transport-layer lesson: TCP guarantees the data *will* arrive, not *when*.
 
 ## 8. Cloud deployment
 
@@ -435,34 +452,83 @@ The same suite can be run against the cloud server: `node tests/run-tests.js --h
 
 | Service | Role | Reason |
 |---|---|---|
-| **Azure Virtual Machine (Standard_B1s, Ubuntu 24.04)** | Runs the Node.js server | Full control of TCP ports and sockets; can run tcpdump; free-tier eligible; 1 vCPU / 1 GiB is plenty for a chat server |
-| **Public IP address** | Network entry point | Gives clients on the Internet a fixed address; Azure NATs it to the VM's private IP 10.0.0.4 |
-| **Virtual Network + subnet** | Private network for the VM | Required by every VM; isolates it |
-| **Network Security Group** | Cloud firewall | Allows only TCP 5000, 8080 (any source) and 22 (own IP); everything else denied |
-| **Managed disk (Standard SSD)** | OS and code storage | Default VM disk |
-| **Cost Management budget** | Spending alert | Warns before any unexpected charge |
+| **Amazon EC2** (instance `chat-server`, type **t3.micro**: 2 vCPU, 1 GiB; Ubuntu Server 24.04 LTS; Availability Zone eu-north-1b) | Runs the Node.js server | Full control of TCP ports and sockets; can run `ss` and `tcpdump`; free-tier eligible; more than enough for a chat server |
+| **Public IPv4 address** (13.60.236.188, auto-assigned) | Network entry point | Gives Internet clients an address to connect to; NAT maps it to the private IP 172.31.36.240 |
+| **Default VPC + public subnet** | Private network for the instance | Every EC2 instance lives in a VPC; the default one has a route to the Internet |
+| **Internet Gateway** | Connects the VPC to the Internet | Performs the public ↔ private address translation |
+| **Security group `chat-sg`** | Stateful cloud firewall | Allows inbound TCP 5000, 8080 and 22; everything else is denied by default. Return traffic is allowed automatically because it is stateful. |
+| **EBS volume** (8 GiB gp3) | OS and code storage | Default root disk |
+| **EC2 Instance Connect** | Browser-based SSH from the AWS console | Used to administer the server when the local network blocked outbound SSH |
+| **Key pair `chat-key`** | SSH authentication | Public key on the instance, private `.pem` only on the owner's PC; no passwords |
 
-Inside the VM: `systemd` keeps the server running and restarts it after a crash or reboot; `ufw` is a second firewall layer; configuration lives in `/etc/tcp-chat.env`.
+Inside the instance: `systemd` keeps the server running and restarts it after a crash or reboot; `ufw` is a second firewall layer; configuration lives in `/etc/tcp-chat.env`.
 
-A managed platform (App Service, Container Apps) was **not** chosen because those mainly expose HTTP/HTTPS on 80/443 and can't publish a raw TCP port such as 5000, which this assignment requires.
+A managed platform (Elastic Beanstalk, App Runner) was **not** chosen because those are built around HTTP/HTTPS on ports 80/443 behind a load balancer. They can't simply publish a raw TCP port such as 5000, which is the core of this assignment. A plain EC2 instance keeps every transport-layer detail visible: the public IP, the listening sockets and the firewall rules.
 
 ### 8.2 Connection details
 
-- **Browser:** `http://<PUBLIC_IP>:8080`
-- **Terminal client:** `node src/client.js --host <PUBLIC_IP> --port 5000 --name <yourname>`
+| | |
+|---|---|
+| **Cloud / region** | AWS, Europe (Stockholm) `eu-north-1` |
+| **Public IP** | `13.60.236.188` (DNS: `ec2-13-60-236-188.eu-north-1.compute.amazonaws.com`) |
+| **Browser** | `http://13.60.236.188:8080` |
+| **Terminal client** | `node src/client.js --host 13.60.236.188 --port 5000 --name <yourname>` |
+| **Health check** | `http://13.60.236.188:8080/health` returns `{"ok":true,"users":N}` |
 
 Step-by-step provisioning, deployment and operation are in **`docs/DEPLOYMENT.md`**.
 
 ### 8.3 Evidence of users communicating
 
-`[INSERT SCREENSHOT – VM overview with public IP]`
-`[INSERT SCREENSHOT – NSG inbound rules]`
-`[INSERT SCREENSHOT – two or more users chatting through the deployed server: terminal + browser + phone]`
-`[INSERT SCREENSHOT – journalctl server log showing the remote IP:port of each user]`
+**Server log, excerpts** (`sudo journalctl -u tcp-chat`):
+
+A terminal user on raw TCP and a browser user were online together. From the terminal client's own output:
+```
+Connected: local 10.0.1.77:7986  ->  server 13.60.236.188:5000
+*** Joined as Pas. Online: Pas, lok. Welcome! Type @bot help for commands.
+```
+`10.0.1.77` is the laptop's private Wi-Fi address. The server sees the router's public address instead (NAT).
+
+Two browser users over WebSocket, from the same public IP but different source ports:
+```
+CONNECT    #10 websocket from 197.211.61.31:4209 (open connections: 1)
+JOIN       #10 kick via websocket 197.211.61.31:4209
+CONNECT    #11 websocket from 197.211.61.31:4213 (open connections: 2)
+JOIN       #11 joe via websocket 197.211.61.31:4213
+```
+
+**Automated suite over the Internet:** 16/16 passed against 13.60.236.188. This includes three simultaneous clients, reconnect, RST cleanup, and a WebSocket user chatting with a TCP user (`docs/test-output-cloud.txt`).
+
+![EC2 instance running](screenshots/aws-instance.png)
+
+*Figure 8 – The EC2 instance `chat-server`: Running, t3.micro, public IP 13.60.236.188.*
+
+![Security group inbound rules](screenshots/aws-security-group.png)
+
+*Figure 9 – Inbound rules of security group `chat-sg`.*
+
+![Three users chatting through the deployed server](screenshots/cloud-three-users.png)
+
+*Figure 10 – Three users at once through the AWS server: terminal client (raw TCP 5000), laptop browser and phone on mobile data (WebSocket 8080).*
+
+![Server log of the deployed server](screenshots/cloud-server-log.png)
+
+*Figure 11 – Live server log: CONNECT/JOIN lines with each user's remote IP:port.*
+
+![Disconnect and reconnect](screenshots/cloud-disconnect.png)
+
+*Figure 12 – `/quit` (FIN, `reason=closed`) and `/crash` (RST, `ECONNRESET`) on the deployed server.*
 
 ### 8.4 Security
 
-- **Exposed ports:** only 5000/TCP and 8080/TCP are public. SSH (22) is limited to the owner's IP in the NSG. `ufw` enforces the same rules on the VM. UDP is not exposed.
+- **Exposed ports:** only TCP 5000 (chat), TCP 8080 (web and WebSocket) and TCP 22 (SSH) are allowed in `chat-sg`. UDP is not exposed. A check of port 3000 from the Internet fails, as expected (test C10). `ufw` on the instance enforces the same rules as a second layer.
+- **Administrative access:** SSH was first limited to the owner's IP ("My IP"). The owner's ISP changed the public IP the next day, which locked out SSH, so the rule was widened to 0.0.0.0/0. SSH still needs the `chat-key` private key; password login is disabled on Ubuntu EC2 images. The tighter fix is to set the SSH source to the AWS-managed prefix list `com.amazonaws.eu-north-1.ec2-instance-connect`. EC2 Instance Connect keeps working and port 22 is closed to everyone else.
+- **Real-world hostile input:** within hours of deployment, automated Internet scanners (for example 69.5.169.48, 147.185.x.x, 194.50.x.x) connected to port 5000 and sent non-chat data. The server replied `Malformed JSON` to each line, logged it, cleaned up when they reset the connection, and kept running:
+  ```
+  [WARN] ERROR      #9 69.5.169.48:12256: Malformed JSON
+  [WARN] SOCKET-ERR #9 69.5.169.48:12256 ECONNRESET
+  [INFO] DISCONNECT #9 (not joined) 69.5.169.48:12256 reason=error/reset (open connections: 0)
+  ```
+  This is the input validation and connection-error logging required by the assignment, demonstrated on real Internet traffic.
 - **Credentials:** none are needed by the app. The SSH private key stays on the owner's PC. `.gitignore` excludes `.env`, `.pem` and `.key`. Configuration is supplied through environment variables.
 - **Least privilege:** the service runs as an unprivileged `chat` user with `NoNewPrivileges` and `ProtectSystem` in systemd.
 - **Input hardening:** validation, an 8 KB line limit, a WebSocket `maxPayload` of 8 KB, and an idle timeout.
@@ -470,10 +536,13 @@ Step-by-step provisioning, deployment and operation are in **`docs/DEPLOYMENT.md
 
 ### 8.5 Cost
 
-- **Estimate:** about **$0 to $5** for the duration of the assignment.
-  - The B1s VM falls within the free-tier hours (750 h/month for 12 months on new accounts, or is paid from Azure for Students credit).
-  - Small charges may apply for the public IPv4 address and disk; check the region's price list.
-- **Safeguards:** a $5 budget alert was set before deployment. After grading, the **resource group is deleted**, which removes the VM, disk, IP and network in one step and stops all charges.
+- **Account type:** a new AWS account on the **Free plan**. New accounts receive Free Tier credits; the Free plan lasts up to 6 months or until the credits run out, and does not charge the owner's card.
+- **What uses credits:** the t3.micro instance hours, the 8 GiB gp3 volume, the public IPv4 address (AWS bills public IPv4 addresses hourly) and outbound data transfer. Chat traffic is a few kilobytes per message, so data transfer is negligible.
+- **Estimate:** **$0 out of pocket**. Running the instance for the assignment period uses a few dollars of credits at most.
+- **Safeguards:**
+  - The instance is **not stopped** before grading, because stopping and starting an EC2 instance assigns a new public IP and would break the submitted address.
+  - After grading, the instance is **terminated**. That deletes the instance and its EBS volume and releases the public IP, so all usage stops. The security group and key pair are then deleted too.
+  - On a paid plan, a $5 monthly budget alert (Billing → Budgets) would be set first.
 
 ## 9. Challenges and limitations
 
@@ -481,7 +550,9 @@ Step-by-step provisioning, deployment and operation are in **`docs/DEPLOYMENT.md
 - **Message framing:** the obvious approach, treating each `data` event as one message, breaks as soon as messages are split or combined. The tests that send a message one byte at a time make this visible. A buffered newline framer solved it, plus `StringDecoder` for split UTF-8 characters.
 - **Telling FIN from RST:** killing a client process normally produced a FIN, not an RST. To show an abrupt close reliably, the client's `/crash` command uses `resetAndDestroy()`.
 - **Packet loss tooling:** `tc netem` wasn't available in the first test environment, so loss was produced with `iptables`' `statistic` match, limited to the test ports.
-- **Cloud account access:** the university email domain wasn't recognised by Azure for Students, which delayed setting up the account.
+- **SSH lock-out after an IP change:** the SSH rule was set to "My IP". The next day the ISP had assigned a different public IP, and SSH timed out. This shows that a stateful firewall rule is keyed on the source address. The fix was EC2 Instance Connect (browser SSH launched from inside AWS) and widening the SSH rule; see 8.4 for the tighter alternative.
+- **One unexplained browser disconnect:** on the first day, a browser user was cut off after sending a message, with WebSocket close code **1006** (connection dropped with no close frame). The server had restarted itself around then, most likely because Ubuntu's automatic security updates restarted services. Later browser users stayed connected for many minutes, and the problem could not be reproduced. The cause was therefore **never confirmed**. This illustrates a point from 5.8: when a TCP connection dies, the application only learns that it ended, not which messages arrived.
+- **Tests that assumed localhost timing:** two tests failed over the Internet only, because they waited a fixed 200–300 ms on a path with a ~270 ms round trip (Section 7).
 
 **Limitations:**
 - Single server and single room; no horizontal scaling.
@@ -493,11 +564,11 @@ Step-by-step provisioning, deployment and operation are in **`docs/DEPLOYMENT.md
 
 ## 10. Reflection
 
-Building the application made clear the difference between the guarantees TCP gives and the ones an application still needs. TCP made reliable, ordered delivery effortless: even with 20% packet loss the chat stayed complete. But TCP knows nothing about "messages", and getting framing right was the most instructive part of the code. The captures turned textbook diagrams into evidence: real sequence numbers in the handshake, retransmissions under loss, FIN versus RST, and a receive window falling to zero. The UDP comparison showed the trade-off in numbers: TCP paid in latency to deliver 100%, while UDP stayed fast and silently lost 10%. Deploying on Azure showed how ports, firewalls and NAT decide whether a socket is reachable at all.
+Building the application made clear the difference between the guarantees TCP gives and the ones an application still needs. TCP made reliable, ordered delivery effortless: even with 20% packet loss the chat stayed complete. But TCP knows nothing about "messages", and getting framing right was the most instructive part of the code. The captures turned textbook diagrams into evidence: real sequence numbers in the handshake, retransmissions under loss, FIN versus RST, and a receive window falling to zero. The UDP comparison showed the trade-off in numbers: TCP paid in latency to deliver 100%, while UDP stayed fast and silently lost 10%. Deploying on AWS showed how ports, firewalls and NAT decide whether a socket is reachable at all. The SSH lock-out, two users arriving from one public IP, and Internet scanners hitting port 5000 within hours were all transport-layer behaviour seen first-hand rather than read about.
 
 ## 11. Conclusion
 
-The project delivers a working multi-user chat system on TCP sockets, deployed on Microsoft Azure.
+The project delivers a working multi-user chat system on TCP sockets, deployed on an Amazon Web Services EC2 instance and reachable from the Internet at 13.60.236.188.
 - It has two access paths: raw TCP with newline-delimited JSON, and WebSocket over TCP for browsers.
 - It supports group and private messaging, and handles connection, graceful disconnection, abrupt termination and malformed input.
 - Automated tests, four packet-capture experiments and a TCP/UDP measurement support the analysis.
@@ -512,7 +583,7 @@ The project delivers a working multi-user chat system on TCP sockets, deployed o
 5. J. F. Kurose, K. W. Ross, *Computer Networking: A Top-Down Approach*, 8th ed., Pearson.
 6. Node.js documentation: `net`, `dgram`, `http` modules – https://nodejs.org/api/
 7. `ws` WebSocket library – https://github.com/websockets/ws
-8. Microsoft Azure documentation: Virtual Machines, Network Security Groups – https://learn.microsoft.com/azure/
+8. Amazon Web Services documentation: Amazon EC2 User Guide, security groups, EC2 Instance Connect, AWS Free Tier – https://docs.aws.amazon.com/ec2/
 9. Wireshark User's Guide – https://www.wireshark.org/docs/
 
 ## Appendix A – Key commands
@@ -526,9 +597,9 @@ sudo bash experiments/run-experiments.sh                  # all captures + compa
 sudo ss -ltnp | grep node                                 # listening sockets
 sudo ss -tnp  | grep :5000                                # one line per connected client
 sudo journalctl -u tcp-chat -f                            # live server log
-sudo tcpdump -i eth0 -w cloud.pcap tcp port 5000          # capture real traffic on the VM
+sudo tcpdump -i any -w cloud.pcap tcp port 5000           # capture real traffic on the EC2 instance
 ```
 
 ## Appendix B – Screenshots
 
-`[INSERT REMAINING SCREENSHOTS]`
+All screenshots are in `docs/screenshots/` and are shown in the sections above (Figures 3–12). The local screenshots `local-browser-ada.png` and `local-browser-tobi.png` show two browser users chatting during development.

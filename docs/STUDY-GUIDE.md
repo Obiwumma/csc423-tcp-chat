@@ -6,17 +6,18 @@ Read this before the demo. It explains what every file does, what happens on the
 
 ## 1. The whole system in one story
 
-1. You run `npm start` on the Azure VM. Node creates two **listening sockets**: `0.0.0.0:5000` and `0.0.0.0:8080`.
-2. Ada runs `node src/client.js --host 20.1.2.3 --port 5000 --name ada` on her laptop.
-   - Her OS picks a free **ephemeral port** (say 54321) and sends a **SYN** to 20.1.2.3:5000.
-   - The packet crosses the Internet and reaches Azure's public IP. The **NSG** allows port 5000. Azure **NATs** it to the VM's private IP 10.0.0.4, and `ufw` allows it.
-   - The VM's kernel answers **SYN-ACK**, and Ada's laptop replies **ACK**. The connection is open.
-   - Node calls our `net.createServer` callback with a new socket for `(Ada's IP, 54321, 10.0.0.4, 5000)`.
+1. systemd runs `node src/server.js` on the AWS EC2 instance. Node creates two **listening sockets**: `0.0.0.0:5000` and `0.0.0.0:8080`.
+2. Ada runs `node src/client.js --host 13.60.236.188 --port 5000 --name ada` on her laptop.
+   - Her OS picks a free **ephemeral port** (say 54321) and sends a **SYN** to 13.60.236.188:5000.
+   - Her home or campus router **NATs** her private address (like 10.0.1.77) to its public IP.
+   - The packet crosses the Internet to AWS. The **security group** `chat-sg` allows port 5000. The **Internet Gateway** NATs the public IP 13.60.236.188 to the instance's private IP 172.31.36.240, and `ufw` allows it.
+   - The instance's kernel answers **SYN-ACK**, and Ada's laptop replies **ACK**. The connection is open.
+   - Node calls our `net.createServer` callback with a new socket for `(Ada's public IP, her router's port, 172.31.36.240, 5000)`.
 3. Ada's client writes `{"type":"join","username":"ada"}\n`. TCP may deliver it in one piece or several. Our `LineFramer` collects bytes until it sees `\n`, then `JSON.parse` gives `room.handleMessage()` an object.
 4. `room.js` checks the name, stores it and replies `welcome`. It tells everyone else "ada joined".
-5. Tobi opens `http://20.1.2.3:8080` in a browser.
+5. Tobi opens `http://13.60.236.188:8080` in a browser.
    - That's a TCP connection to port 8080 carrying an HTTP request for the page.
-   - The page's JavaScript opens `new WebSocket("ws://20.1.2.3:8080")`: another TCP connection, an HTTP `Upgrade` request, then a `101 Switching Protocols` reply.
+   - The page's JavaScript opens `new WebSocket("ws://13.60.236.188:8080")`: another TCP connection, an HTTP `Upgrade` request, then a `101 Switching Protocols` reply.
    - From then on, WebSocket frames travel on that TCP connection.
 6. Ada types "hi". `room.broadcast()` calls `client.send()` for each user. For Ada (TCP) that's `socket.write(json + "\n")`; for Tobi (WebSocket) it's `ws.send(json)`.
 7. Ada types `/quit`. Her client sends `leave`, the server replies "Goodbye" and calls `socket.end()` (FIN), and the two sides exchange FIN/ACK. Node fires `close`, and `room.removeClient()` tells Tobi "ada left".
@@ -55,8 +56,10 @@ Read this before the demo. It explains what every file does, what happens on the
 - **Message framing:** the rule for where one message ends in a byte stream (we use `\n`; the alternative is a length prefix).
 - **Head-of-line blocking:** in TCP, one lost segment delays everything after it until it's retransmitted.
 - **WebSocket:** a full-duplex protocol that starts as an HTTP Upgrade and then runs over the same TCP connection.
-- **NAT:** Azure maps the public IP to the VM's private IP.
-- **NSG:** Azure's cloud firewall (allow/deny rules per port and source).
+- **NAT:** address translation. AWS maps the public IP 13.60.236.188 to the instance's private IP 172.31.36.240. Your router maps your laptop's private IP to one public IP.
+- **Security group:** AWS's **stateful** cloud firewall (allow rules per port and source). Replies to allowed connections are let out automatically.
+- **VPC / Internet Gateway:** the instance's private network, and the door between that network and the Internet.
+- **EC2 Instance Connect:** SSH started from the AWS console in the browser, so it doesn't depend on your own network allowing port 22.
 
 ## 4. Likely questions and good answers
 
@@ -111,12 +114,30 @@ The client's ISN + 1, because a SYN uses one sequence number.
 No. Plaintext, as stated in the report. TLS needs a domain-name certificate. With a domain, I'd put Caddy/Nginx in front for HTTPS/WSS on 443, and could use Node's `tls` module for the raw port.
 
 **"Which cloud services did you use and why?"**
-- One Azure VM (B1s): full control of raw TCP ports, can run tcpdump, free-tier eligible.
-- A public IP (entry point).
-- An NSG allowing only 5000, 8080, and 22 from my IP.
-- A VNet.
-- A budget alert.
-- Managed web platforms mainly expose HTTP on 80/443, not a raw TCP port.
+- **AWS EC2**, one t3.micro instance running Ubuntu 24.04 in Stockholm (eu-north-1): full control of raw TCP ports, can run `ss` and `tcpdump`, free-tier eligible.
+- A **public IPv4 address**, 13.60.236.188 (the entry point).
+- The **default VPC** and its **Internet Gateway**.
+- **Security group `chat-sg`** allowing only TCP 5000, 8080 and 22.
+- **EC2 Instance Connect** for administration.
+- I didn't use Elastic Beanstalk or App Runner because they're built for HTTP on 80/443 behind a load balancer, not a raw TCP port.
+
+**"Why did your SSH time out?"**
+The SSH rule allowed only "My IP", the address I had when I created it. My ISP gave me a new public IP the next day, so the security group silently dropped my SYN. No RST is sent, which is why it showed as a **timeout** rather than "connection refused". I switched to EC2 Instance Connect and widened the rule. Login still requires my private key. The tighter fix is the `ec2-instance-connect` prefix list.
+
+**"Your log shows two users with the same IP. How?"**
+`kick` and `joe` both came from 197.211.61.31, on ports 4209 and 4213. They were behind one NAT router, which shares one public IP and gives each connection a different source port. The server tells them apart by the full 4-tuple, not just the IP.
+
+**"Who are these IPs sending Malformed JSON?"**
+Automated Internet scanners. Every public IP gets probed within hours. They connected to port 5000 and sent non-chat data. My decoder rejected every line with an error, logged it, and cleaned up when they reset the connection. The server never crashed. That's my input validation working on real traffic.
+
+**"What was the 1006 disconnect in the browser?"**
+1006 means the WebSocket's TCP connection ended without a WebSocket close frame. Something dropped the connection underneath it. It happened once, around the time Ubuntu's automatic updates restarted the service, and never again. I couldn't reproduce it, so I state the cause as **unconfirmed**.
+
+**"Why did two tests fail against the cloud but not locally?"**
+They waited a fixed 200–300 ms for replies, but the round trip to Stockholm is about 270 ms. TCP guarantees the replies arrive, not how fast. I changed them to wait until the replies arrive (up to 3 s), and the cloud run passed 16/16.
+
+**"What happens if you stop the instance?"**
+It gets a new public IP when started again, so the submitted address would break. That's why I only restart the service, or reboot (a reboot keeps the IP). After grading I'll terminate it.
 
 ## 5. Live tasks you may be asked to do
 
@@ -125,14 +146,14 @@ No. Plaintext, as stated in the report. TLS needs a domain-name certificate. Wit
 $env:TCP_PORT=6000; npm start
 node src/client.js --port 6000 --name ada
 ```
-On the VM: DEPLOYMENT.md §7. Edit `/etc/tcp-chat.env`, then run `ufw allow 6000/tcp`, add an NSG rule, and `systemctl restart tcp-chat`. Explain: the server binds the new port; clients must connect to it; both firewalls must allow it.
+On the EC2 instance (in the EC2 Instance Connect terminal), follow DEPLOYMENT.md §7: edit `/etc/tcp-chat.env`, run `sudo ufw allow 6000/tcp`, add a Custom TCP 6000 rule to `chat-sg`, then `sudo systemctl restart tcp-chat`. Explain: the server binds the new port; clients must connect to it; both firewalls must allow it.
 
 **Diagnose a failed connection.** Work up the layers:
 1. Is the server running? `systemctl status tcp-chat`
 2. Is it listening on the right port and interface? `sudo ss -ltnp | grep node`. `0.0.0.0:5000` is good; `127.0.0.1:5000` means only local connections work.
 3. Is the port open in **ufw**? `sudo ufw status`
-4. Is it open in the **NSG**? Check in the portal.
-5. Is it reachable from your PC? `Test-NetConnection <IP> -Port 5000`
+4. Is it open in the **security group** `chat-sg`? EC2 console → instance → Security tab → Inbound rules.
+5. Is it reachable from your PC? `Test-NetConnection 13.60.236.188 -Port 5000`
 6. Right IP and port in the client command?
 
 Reading the error:
@@ -165,7 +186,9 @@ Then the SYN-ACK (ack = client ISN + 1) and the ACK. Then a data packet: `[PSH, 
 
 ## 6. Numbers worth remembering
 
-- **Tests:** 16/16 passing.
+- **Tests:** 16/16 passing locally **and** against the AWS server.
+- **Deployment:** AWS EC2 t3.micro, eu-north-1 (Stockholm), public 13.60.236.188, private 172.31.36.240, ports 5000 / 8080.
+- **Internet RTT to AWS:** min 195 ms, average 267 ms (about 1 000 times the loopback value).
 - **Experiment 2:** 20% loss gave 10 retransmissions and 5 duplicate ACKs, but all 32 messages arrived.
 - **RTT:** 0.31 ms average on loopback; with 5% loss, p95 about 224 ms (the 200 ms minimum RTO).
 - **Flow control:** 108 ZeroWindow packets while the receiver paused for 3 s.

@@ -1,99 +1,130 @@
-# Cloud Deployment Guide
+# Cloud Deployment Guide (AWS EC2)
 
-This guide is written for **Microsoft Azure**. If you use **AWS**, see the notes in section 9; the idea is identical.
+**Live deployment**
 
-**What we deploy:** one small Linux virtual machine (VM) with a public IP address. A cloud firewall lets in only TCP 5000 (raw TCP chat), TCP 8080 (browser + WebSocket) and TCP 22 (SSH, from your own IP only). The chat server runs as a `systemd` service, so it restarts itself if it crashes or the VM reboots.
+| | |
+|---|---|
+| Cloud / region | Amazon Web Services, Europe (Stockholm) `eu-north-1`, Availability Zone `eu-north-1b` |
+| Instance | `chat-server` (`i-0543cb0add15730f1`), **t3.micro**, Ubuntu Server 24.04 LTS |
+| Public IP | **13.60.236.188** (private IP 172.31.36.240) |
+| Browser | `http://13.60.236.188:8080` |
+| Terminal client | `node src/client.js --host 13.60.236.188 --port 5000 --name <yourname>` |
+| Health check | `http://13.60.236.188:8080/health` |
 
-**Why a plain VM** rather than a managed service such as App Service or Container Apps:
-- Managed web platforms usually only accept HTTP/HTTPS on ports 80/443. They can't expose a **raw TCP port** like 5000, and showing a raw TCP socket is the core of this assignment.
-- On a VM every transport-layer detail stays visible and explainable: the public IP, the open ports, the listening sockets (`ss -ltnp`) and packet captures (`tcpdump`).
-- A B1s VM is small and covered by free-tier amounts.
+**What we deploy:** one small Linux server (an EC2 instance) with a public IP address. A cloud firewall (security group `chat-sg`) lets in only three ports:
+- TCP 5000: raw TCP chat
+- TCP 8080: browser page and WebSocket
+- TCP 22: SSH, for administration
+
+The chat server runs as a `systemd` service, so it restarts itself if it crashes or the instance reboots.
+
+**Why a plain EC2 instance** rather than a managed service such as Elastic Beanstalk or App Runner:
+- Managed web platforms are built around HTTP/HTTPS on ports 80/443. They can't simply expose a **raw TCP port** like 5000, and a raw TCP socket is the core of this assignment.
+- On an instance every transport-layer detail stays visible and explainable:
+  - the public IP
+  - the open ports
+  - the listening sockets (`ss -ltnp`)
+  - packet captures (`tcpdump`)
+- t3.micro is free-tier eligible and more than enough for a chat server.
+
+![Cloud architecture](cloud-architecture.png)
 
 ---
 
-## 0. Before you start: cost safety
+## 0. Before you start: account and cost safety
 
-1. Create the account:
-   - **Azure for Students** (school email, no card), or
-   - a normal **Azure free account** (needs a card that accepts international payments, for identity verification).
-2. In the portal, search **Cost Management → Budgets → Add**. Create a monthly budget of **$5** with an email alert at 50% and 100%.
-3. Expected cost: the Standard_B1s VM is covered by the free-tier hours (750 hours a month for 12 months on new accounts). A small charge may still apply for the public IPv4 address and disk, roughly **under $5 for the few days this project needs**. Check the Azure pricing page for your region before you create anything.
-4. When grading is finished, **delete the resource group** (section 8). That stops all charges.
+1. Create an AWS account at https://aws.amazon.com and choose the **Free plan** when asked.
+   - Accounts created after 15 July 2025 get Free Tier credits. The Free plan lasts up to 6 months or until the credits run out, and doesn't charge your card.
+   - If AWS asks you to add a card for verification, that is normal.
+2. If you chose the **Paid plan** instead, set a spending alert first: search **Budgets** in the console → **Create budget** → monthly, $5, with an email alert.
+3. **What uses credits:**
+   - instance hours
+   - the 8 GiB disk
+   - the public IPv4 address (billed hourly)
+   - outbound data
+
+   Chat traffic is tiny, so expect a few dollars of credits at most.
+4. After grading, **terminate** the instance (section 8). That stops all usage.
+
+> The console may open an "AI assistant" panel. You don't need it. Close it and use the **Search** box at the top of the console.
 
 ## 1. Put the code on GitHub
 
-From the project folder on your PC (PowerShell or Git Bash):
+The repository is already public at https://github.com/Obiwumma/csc423-tcp-chat. The server downloads the code from there, so it must stay **Public**. `.gitignore` keeps `node_modules`, `.env` files and `.pem` key files out of Git.
+
+For a fresh copy of the project:
 ```bash
-git init
 git add .
 git commit -m "CSC 423 TCP multi-user chat"
-git branch -M main
-git remote add origin https://github.com/<your-username>/csc423-tcp-chat.git
-git push -u origin main
+git push
 ```
-Make the repository **Public**, so the VM can clone it without a password and your lecturer can see it. `.gitignore` already keeps `node_modules`, `.env` files and key files out of Git.
 
-## 2. Create the VM (Azure Portal)
+## 2. Launch the instance (EC2)
 
-Go to https://portal.azure.com → **Virtual machines → Create → Azure virtual machine**.
+1. In the top-right of the console, pick the region. We used **Europe (Stockholm) eu-north-1**. Europe (London) or Europe (Ireland) work too. Some regions, such as Cape Town, are turned off by default on new accounts.
+2. Search **EC2** → **Launch instance**.
 
 | Setting | Value |
 |---|---|
-| Resource group | **Create new** → `csc423-chat-rg` |
-| Virtual machine name | `chat-vm` |
-| Region | One close to Nigeria, e.g. **South Africa North**. If B1s isn't offered there, try **West Europe** or **UK South**. |
-| Image | **Ubuntu Server 24.04 LTS – x64 Gen2** |
-| Size | **Standard_B1s** (1 vCPU, 1 GiB RAM). Pick one marked "free services eligible" if shown. |
-| Authentication type | **SSH public key** |
-| Username | `azureuser` |
-| SSH public key source | Generate new key pair, key pair name `chat-vm_key` |
-| Public inbound ports | Allow selected ports → **SSH (22)** |
-| Disks → OS disk type | **Standard SSD** |
-| Networking | Keep the defaults (new virtual network, subnet, **public IP**, NIC network security group: Basic) |
+| Name | `chat-server` |
+| Image (AMI) | **Ubuntu Server 24.04 LTS** (marked "Free tier eligible") |
+| Instance type | **t3.micro** (free-tier eligible on new accounts) |
+| Key pair | **Create new key pair** → name `chat-key`, type RSA, format `.pem`. It downloads to your PC. **Keep it safe and never commit it to Git.** |
+| Network settings | **Edit** → **Create security group**, name `chat-sg` (rules in section 3) |
+| Storage | Default 8 GiB gp3 |
 
-Click **Review + create → Create → Download private key and create resource**. Keep the `.pem` file safe and **never commit it to Git**. When deployment finishes, open the VM and copy its **Public IP address**.
+3. Click **Launch instance** → **View all instances**. Wait for **Instance state: Running** and **Status check: 3/3 checks passed**. Then copy the **Public IPv4 address**.
 
-## 3. Open only the required ports (Network Security Group)
+## 3. Firewall: security group `chat-sg`
 
-VM → **Networking → Network settings → Create port rule → Inbound port rule**:
+Inbound rules (EC2 → Instances → select `chat-server` → **Security** tab → click the `sg-...` link → **Edit inbound rules**):
 
-| Name | Source | Destination port | Protocol | Action | Priority |
-|---|---|---|---|---|---|
-| `Allow-Chat-TCP-5000` | Any | 5000 | TCP | Allow | 310 |
-| `Allow-Chat-Web-8080` | Any | 8080 | TCP | Allow | 320 |
+| Type | Protocol | Port | Source | Why |
+|---|---|---|---|---|
+| SSH | TCP | 22 | see note below | Administration |
+| Custom TCP | TCP | 5000 | Anywhere-IPv4 `0.0.0.0/0` | Raw TCP chat |
+| Custom TCP | TCP | 8080 | Anywhere-IPv4 `0.0.0.0/0` | Browser page + WebSocket |
 
-Then click the existing **SSH (22)** rule and change **Source** to **My IP address**. Only your current IP can then log in. Every other inbound port stays blocked by Azure's default deny rule. UDP is not opened.
+Everything else is denied by default, including UDP. Security groups are **stateful**: a reply to an allowed inbound connection is allowed out automatically.
 
-> If your internet IP changes (for example when you switch networks or your mobile data reconnects), update this rule before you SSH again.
+**About the SSH source (what happened to us):**
+- We first set it to **My IP**. The next day our ISP gave us a different public IP, and SSH timed out, because the rule only allowed the old address.
+- We changed the source to **Anywhere-IPv4**. Logging in still requires the `chat-key.pem` private key, and Ubuntu on EC2 has password login disabled.
+- **Tighter option (recommended):** set the SSH source to the prefix list **`com.amazonaws.eu-north-1.ec2-instance-connect`**. Choose "Custom", then type `com.amazonaws` and pick it from the list. EC2 Instance Connect (section 4) keeps working, and port 22 is closed to the rest of the Internet.
 
-## 4. Connect to the VM from Windows 10
+## 4. Open a terminal on the instance
 
-Windows 10 already includes an SSH client. In **PowerShell**:
+**Option A: EC2 Instance Connect (what we use; works from any network).** EC2 → Instances → select `chat-server` → **Connect** → **EC2 Instance Connect** tab → username `ubuntu` → **Connect**. A Linux terminal opens in a new browser tab. This is still SSH, but it starts from inside AWS. It works even when your own network blocks outgoing port 22, as campus and hostel Wi-Fi often does.
+
+**Option B: SSH from Windows PowerShell.**
 ```powershell
 # fix key permissions once (Windows refuses keys that other users can read)
-icacls "$HOME\Downloads\chat-vm_key.pem" /inheritance:r
-icacls "$HOME\Downloads\chat-vm_key.pem" /grant:r "$($env:USERNAME):(R)"
+icacls "$HOME\Downloads\chat-key.pem" /inheritance:r
+icacls "$HOME\Downloads\chat-key.pem" /grant:r "$($env:USERNAME):(R)"
 
-ssh -i "$HOME\Downloads\chat-vm_key.pem" azureuser@<PUBLIC_IP>
+ssh -i "$HOME\Downloads\chat-key.pem" ubuntu@13.60.236.188
 ```
-Type `yes` the first time. You're now on the VM's Linux shell.
+The login user on AWS Ubuntu is **`ubuntu`**. Type `yes` the first time.
 
-## 5. Install and start the chat server (on the VM)
+## 5. Install and start the chat server (on the instance)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<your-username>/csc423-tcp-chat/main/deploy/setup-vm.sh -o setup-vm.sh
-sudo bash setup-vm.sh https://github.com/<your-username>/csc423-tcp-chat.git
+curl -fsSL https://raw.githubusercontent.com/Obiwumma/csc423-tcp-chat/main/deploy/setup-vm.sh -o setup-vm.sh
+sudo bash setup-vm.sh https://github.com/Obiwumma/csc423-tcp-chat.git
 ```
-The script:
+It takes 3–5 minutes. The script ([`deploy/setup-vm.sh`](../deploy/setup-vm.sh)):
 1. installs Node.js 22, git, ufw, tcpdump and tshark
 2. creates an unprivileged `chat` user
 3. clones the repo to `/opt/tcp-chat` and runs `npm ci`
 4. copies `.env.example` to `/etc/tcp-chat.env` (configuration lives outside Git)
 5. turns on the host firewall `ufw` for ports 22, 5000 and 8080
-6. installs and starts the `tcp-chat` systemd service
+6. installs and starts the `tcp-chat` systemd service ([`deploy/tcp-chat.service`](../deploy/tcp-chat.service))
+
+When it finishes, it prints the browser link and the terminal command.
 
 Check it's listening:
 ```bash
+sudo systemctl status tcp-chat --no-pager     # active (running)
 sudo ss -ltnp | grep node
 # LISTEN 0 511 0.0.0.0:5000 ... users:(("node",pid=...))
 # LISTEN 0 511 0.0.0.0:8080 ...
@@ -101,97 +132,114 @@ sudo ss -ltnp | grep node
 
 ## 6. Test from your PC and collect evidence
 
-**Is the port reachable?** In PowerShell:
+**Are the ports reachable?** In PowerShell:
 ```powershell
-Test-NetConnection <PUBLIC_IP> -Port 5000
-Test-NetConnection <PUBLIC_IP> -Port 8080
-# TcpTestSucceeded : True
+Test-NetConnection 13.60.236.188 -Port 5000    # TcpTestSucceeded : True
+Test-NetConnection 13.60.236.188 -Port 8080    # TcpTestSucceeded : True
+Test-NetConnection 13.60.236.188 -Port 3000    # False: blocked by the security group
 ```
 
 **Terminal user**, from the project folder on your PC:
 ```powershell
 npm install
-node src/client.js --host <PUBLIC_IP> --port 5000 --name ada
+node src/client.js --host 13.60.236.188 --port 5000 --name Pas
 ```
 
-**Browser users:** open `http://<PUBLIC_IP>:8080` on your laptop and on your phone (use mobile data, so it really comes over the Internet).
+**Browser users:** open `http://13.60.236.188:8080` on your laptop and on your phone. Use mobile data on the phone, so it really comes over the Internet from a different network.
 
-**Automated test against the cloud server:**
+**Automated tests against the cloud server** (16/16 passed on 2026-11-26):
 ```powershell
-node tests/run-tests.js --host <PUBLIC_IP> --tcp 5000 --web 8080
+node tests/run-tests.js --host 13.60.236.188 --tcp 5000 --web 8080
+node experiments/perf.js rtt --host 13.60.236.188 --port 5000 --count 50
 ```
 
-**Screenshots to take** (save them in `docs/screenshots/`):
-1. Azure portal: VM overview showing the public IP, size B1s and status "Running"
-2. Azure portal: the NSG inbound rules (5000, 8080, and 22 from your IP)
-3. Two or three users chatting at the same time (terminal + browser + phone), with group and private messages
-4. The server log on the VM showing those connections: `sudo journalctl -u tcp-chat -n 50 --no-pager`
-5. `Test-NetConnection` succeeding
-6. A user disconnecting and reconnecting while the others stay connected
+**Watch the server log live** (in the EC2 Instance Connect terminal):
+```bash
+sudo journalctl -u tcp-chat -f        # Ctrl+C to stop watching
+```
 
-**Demo video (optional but recommended):** record about 2 minutes with the Windows **Xbox Game Bar** (`Win + G` → record) or OBS. Show two users chatting, one leaving, rejoining, and the server log.
+**Screenshots** (`Win + Shift + S`, saved in `docs/screenshots/` with these names so the report shows them):
+
+| File | What to capture |
+|---|---|
+| `aws-instance.png` | EC2 Instances page: `chat-server` Running, t3.micro, 13.60.236.188 |
+| `aws-security-group.png` | `chat-sg` inbound rules |
+| `cloud-three-users.png` | Terminal client + laptop browser + phone chatting at once, including one `/msg` private message |
+| `cloud-server-log.png` | `journalctl -f` showing their CONNECT / JOIN lines with remote IP:port |
+| `cloud-disconnect.png` | `/quit` then rejoin, and `/crash`; the log shows `reason=closed` (FIN) and `ECONNRESET` (RST) |
+
+**Demo video (recommended):** record about 2 minutes with the Windows **Xbox Game Bar** (`Win + G` → record) or OBS. Show:
+- two users chatting
+- one leaving and rejoining
+- the live server log
 
 ## 7. Operate the service
 
 ```bash
-sudo systemctl status tcp-chat        # is it running?
-sudo journalctl -u tcp-chat -f        # live log (Ctrl+C to stop watching)
-sudo systemctl restart tcp-chat       # restart
-sudo systemctl stop tcp-chat          # shut down (clients get a "shutting down" notice)
-sudo systemctl start tcp-chat         # start
+sudo systemctl status tcp-chat --no-pager   # is it running?
+sudo journalctl -u tcp-chat -f              # live log
+sudo systemctl restart tcp-chat             # restart
+sudo systemctl stop tcp-chat                # shut down (clients get a "shutting down" notice)
+sudo systemctl start tcp-chat               # start
 
 # deploy a code update
 cd /opt/tcp-chat && sudo -u chat git pull && sudo systemctl restart tcp-chat
+```
 
-# change the listening port live (e.g. 5000 -> 6000)
+**Change the listening port live** (for example 5000 → 6000, if asked during the demo):
+```bash
 sudo sed -i 's/^TCP_PORT=.*/TCP_PORT=6000/' /etc/tcp-chat.env
 sudo ufw allow 6000/tcp
 sudo systemctl restart tcp-chat
-# ...and add an NSG inbound rule for 6000 in the portal, then: node src/client.js --host <IP> --port 6000
+sudo ss -ltnp | grep node                   # now shows 0.0.0.0:6000
 ```
+Then add an inbound rule for **Custom TCP 6000, Anywhere-IPv4** in `chat-sg`, and connect with `node src/client.js --host 13.60.236.188 --port 6000 --name ada`.
 
-**Run the TCP experiments on the VM** (they use loopback and test ports, so the live chat isn't affected):
+Explain it like this: the server binds a new listening socket on 6000. Clients must target that port. Both firewalls (the security group and ufw) must allow it, or the SYN is dropped and the client times out.
+
+**Run the TCP experiments on the instance** (they use loopback and test ports, so the live chat isn't affected):
 ```bash
 cd /opt/tcp-chat && sudo bash experiments/run-experiments.sh
 ```
-Then download the captures to your PC from PowerShell:
-```powershell
-scp -i "$HOME\Downloads\chat-vm_key.pem" -r azureuser@<PUBLIC_IP>:/opt/tcp-chat/captures .\captures-vm
-```
 
-**Capture real Internet traffic for the report** (a handshake that crosses the Internet):
+**Capture real Internet traffic** (a handshake that crosses the Internet):
 ```bash
-sudo tcpdump -i eth0 -w /tmp/cloud-handshake.pcap tcp port 5000
+sudo tcpdump -i any -w /tmp/cloud-handshake.pcap tcp port 5000
 # connect from your PC with the terminal client, chat a bit, /quit, then Ctrl+C here
 ```
-
-## 8. Clean up (stop all charges)
-
-Portal → **Resource groups → csc423-chat-rg → Delete resource group**, then type the name to confirm. This deletes the VM, disk, public IP, network and NSG together. Do it **after** your work has been graded.
-
-## 9. Using AWS instead
-
-| Azure | AWS equivalent |
-|---|---|
-| Resource group | (none needed; use tags) |
-| VM Standard_B1s | **EC2** instance **t3.micro** or t2.micro (free-tier eligible), **Ubuntu Server 24.04 LTS** |
-| Network Security Group | **Security group**: inbound TCP 5000 and 8080 from `0.0.0.0/0`, TCP 22 from **My IP** |
-| SSH key pair | EC2 **key pair** (.pem), login user `ubuntu` |
-| Public IP | Auto-assigned public IPv4 (optionally an Elastic IP so it doesn't change) |
-| Budget alert | **Billing → Budgets** |
-| Delete resource group | **Terminate** the instance, then release any Elastic IP and delete the volume if it remains |
-
-Steps: EC2 → **Launch instance** → choose the settings above → Launch. Then:
+To get the file onto your PC, use PowerShell SSH:
 ```powershell
-ssh -i key.pem ubuntu@<PUBLIC_IP>
+scp -i "$HOME\Downloads\chat-key.pem" ubuntu@13.60.236.188:/tmp/cloud-handshake.pcap .
 ```
-Then run the same `setup-vm.sh` command from section 5.
+If port 22 is blocked on your network, use EC2 Instance Connect instead (it has no download button). Run `sudo tcpdump -r /tmp/cloud-handshake.pcap -nn | head -20` there and screenshot the text output.
+
+## 8. Shut down and clean up (after grading)
+
+- **Do not stop the instance before grading.** Stopping and starting an EC2 instance gives it a **new public IP**, which breaks the address you submitted. (An Elastic IP would keep it fixed, but it is billed and isn't needed here.)
+- **Restart only the app:** `sudo systemctl restart tcp-chat`. **Reboot the instance:** Instance state → Reboot. A reboot keeps the same public IP.
+- **Clean up:**
+  1. EC2 → Instances → select `chat-server` → **Instance state → Terminate instance**. This deletes the instance and its EBS volume and releases the public IP.
+  2. EC2 → **Security Groups** → delete `chat-sg`.
+  3. EC2 → **Key Pairs** → delete `chat-key`, and delete `chat-key.pem` from your PC.
+  4. Check **Billing → Bills** a day later to confirm nothing is still running.
+
+## 9. Troubleshooting (problems we actually hit)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `ssh: connect to host ... port 22: Connection timed out` | The SSH rule's "My IP" no longer matches your public IP (ISPs change it), **or** your Wi-Fi blocks outgoing port 22 | Use EC2 Instance Connect; set the SSH source as in section 3 |
+| EC2 Instance Connect: "Failed to connect to your instance" | The SSH rule doesn't allow AWS's Instance Connect addresses | Add the `com.amazonaws.<region>.ec2-instance-connect` prefix list (or Anywhere-IPv4) to the SSH rule and **Save rules** |
+| Browser shows `disconnected (code 1006)` | The WebSocket's TCP connection dropped with no close frame: a server restart, or a proxy or antivirus on your network | Check `journalctl` for a restart; try mobile data; refresh to rejoin. Ours happened once (likely an automatic update restart) and never again. |
+| `TcpTestSucceeded : False` on 5000/8080 | Instance stopped, IP changed, or rule missing | Check the instance state and public IP; check `chat-sg` rules |
+| Log full of `Malformed JSON` from unknown IPs | Internet scanners probing every public server | Expected and harmless; the server rejects them and keeps running |
+| `grep: Usage...` after pasting a long command | The command was pasted twice on one line | Paste once and check the line before pressing Enter |
+| "System restart required" at login | Ubuntu installed security updates | Harmless; reboot later if you want (Reboot keeps the IP) |
 
 ## 10. Security notes
 
-- **Ports:** only 5000 and 8080 are public. SSH is restricted to one IP address. The rules are enforced twice, by the NSG (cloud firewall) and by `ufw` on the VM.
-- **No secrets in Git:** the app uses environment variables (`/etc/tcp-chat.env`). The SSH private key stays on your PC. `.gitignore` blocks `.env`, `.pem` and `.key` files.
-- **Least privilege:** the server runs as the unprivileged `chat` user, not as root.
+- **Ports:** only 5000 and 8080 are public for the app, plus 22 for administration (see section 3 for restricting it). The rules are enforced twice: by the security group (cloud firewall) and by `ufw` on the instance. UDP is not opened.
+- **No secrets in Git:** the app needs no passwords or keys. Configuration comes from environment variables in `/etc/tcp-chat.env`. The SSH private key stays on your PC. `.gitignore` blocks `.env`, `.pem` and `.key` files.
+- **Least privilege:** the server runs as the unprivileged `chat` user (not root), with `NoNewPrivileges` and `ProtectSystem` in the systemd unit.
 - **No TLS (a stated limitation):** chat traffic on 5000 and 8080 is **plaintext**, so anyone on the network path could read it. Don't type anything sensitive.
-  - Why we left it out: TLS needs a certificate, and browsers only trust certificates issued for a **domain name**, which this project doesn't have.
-  - How it could be added: a domain plus a reverse proxy such as Caddy or Nginx, giving HTTPS/WSS on 443. For the raw TCP port, Node's built-in `tls` module could wrap the same socket code.
+  - Why we left it out: browsers only trust TLS certificates issued for a **domain name**, and this deployment uses a bare IP address.
+  - How it could be added: a domain plus a reverse proxy such as Caddy or Nginx with Let's Encrypt, giving HTTPS/WSS on 443. For the raw TCP port, Node's built-in `tls` module could wrap the same socket code.

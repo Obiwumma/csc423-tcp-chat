@@ -22,8 +22,8 @@ Terminal users and browser users share **one chat room**. The app has group chat
 ## 2. Install
 
 ```bash
-git clone https://github.com/<your-username>/<repo-name>.git
-cd <repo-name>
+git clone https://github.com/Obiwumma/csc423-tcp-chat.git
+cd csc423-tcp-chat
 npm install
 ```
 
@@ -124,9 +124,9 @@ This runs 16 automated tests against a fresh local server:
 
 To test the deployed server from your PC:
 ```bash
-node tests/run-tests.js --host <PUBLIC_IP> --tcp 5000 --web 8080
+node tests/run-tests.js --host 13.60.236.188 --tcp 5000 --web 8080
 ```
-Sample output: [`docs/test-output-local.txt`](docs/test-output-local.txt). Full test log: [`docs/TEST-LOG.md`](docs/TEST-LOG.md).
+Output: [`docs/test-output-local.txt`](docs/test-output-local.txt) (local) and [`docs/test-output-cloud.txt`](docs/test-output-cloud.txt) (AWS, 16/16). Full test log: [`docs/TEST-LOG.md`](docs/TEST-LOG.md).
 
 ## 6. TCP experiments and TCP/UDP comparison
 
@@ -145,17 +145,21 @@ Open the `.pcap` files with Wireshark. The individual tools (`experiments/compar
 
 ## 7. Deploy to the cloud
 
-Full step-by-step guide (Azure, with AWS notes): **[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)**
+**Deployed on AWS EC2** (t3.micro, Ubuntu 24.04, region eu-north-1 Stockholm):
 
-Short version, on a fresh Ubuntu VM with ports 22 (your IP only), 5000 and 8080 open:
+| | |
+|---|---|
+| Browser | **http://13.60.236.188:8080** |
+| Terminal | `node src/client.js --host 13.60.236.188 --port 5000 --name yourname` |
+| Health check | http://13.60.236.188:8080/health |
+
+The connection is plain HTTP and raw TCP, with no TLS. See the report §8.4.
+
+Full step-by-step guide: **[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)**. Short version, on a fresh Ubuntu EC2 instance whose security group allows TCP 22, 5000 and 8080:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<you>/<repo>/main/deploy/setup-vm.sh -o setup-vm.sh
-sudo bash setup-vm.sh https://github.com/<you>/<repo>.git
+curl -fsSL https://raw.githubusercontent.com/Obiwumma/csc423-tcp-chat/main/deploy/setup-vm.sh -o setup-vm.sh
+sudo bash setup-vm.sh https://github.com/Obiwumma/csc423-tcp-chat.git
 ```
-
-**Deployed instance:**
-- Browser: `http://<PUBLIC_IP>:8080`
-- Terminal: `node src/client.js --host <PUBLIC_IP> --port 5000 --name yourname`
 
 ![Cloud architecture](docs/cloud-architecture.png)
 

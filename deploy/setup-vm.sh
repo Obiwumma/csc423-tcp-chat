@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
 # setup-vm.sh - one-time setup of the chat server on a fresh Ubuntu VM
-# (Azure B1s or AWS EC2 t3.micro). Run ON THE VM:
+# (AWS EC2 t3.micro, Ubuntu 24.04). Run ON THE INSTANCE:
 #
-#   curl -fsSL https://raw.githubusercontent.com/<you>/<repo>/main/deploy/setup-vm.sh -o setup-vm.sh
-#   sudo bash setup-vm.sh https://github.com/<you>/<repo>.git
+#   curl -fsSL https://raw.githubusercontent.com/Obiwumma/csc423-tcp-chat/main/deploy/setup-vm.sh -o setup-vm.sh
+#   sudo bash setup-vm.sh https://github.com/Obiwumma/csc423-tcp-chat.git
 # ---------------------------------------------------------------------------
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive

@@ -1,0 +1,22 @@
+﻿Run: 2026-11-26 19:49 UTC from Windows 10 laptop (Wi-Fi) against AWS EC2 13.60.236.188 (eu-north-1)
+Testing server at 13.60.236.188 (TCP 5000, WebSocket 8080)
+
+PASS  Framer: one message split across many reads is reassembled
+PASS  Framer: several messages in one read are separated
+PASS  Framer: a multi-byte UTF-8 character split between reads survives
+PASS  TCP: join message sent 1 byte at a time (split across many TCP segments)
+PASS  TCP: join + 2 chats combined in ONE write are all processed in order
+PASS  Malformed input is rejected with an error and the connection stays usable
+PASS  Username validation: invalid, reserved and duplicate names are refused
+PASS  Text validation: empty and over-long messages are refused
+PASS  A line longer than 8 KB without a newline closes only that connection
+PASS  Three simultaneous clients all receive each other's group messages
+PASS  Private message (dm) reaches only the target and the sender
+PASS  Reconnect: a client leaves and rejoins with the same name while others stay connected
+PASS  Abrupt termination (TCP RST): server cleans up and notifies others
+PASS  Browser (WebSocket) user and terminal (raw TCP) user chat with each other
+PASS  Chatbot answers @bot commands
+PASS  HTTP page is served on the web port
+
+16/16 tests passed
+

@@ -1,0 +1,2 @@
+﻿{"test":"rtt","label":"run","samples":50,"minMs":195.409,"avgMs":267.244,"p95Ms":301.445,"maxMs":746.671}
+

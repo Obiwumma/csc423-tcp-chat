@@ -1,87 +1,101 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" width="1000" height="620" font-family="Segoe UI, Helvetica, Arial, sans-serif">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#33413f"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b3261e"/></marker>
   </defs>
-  <rect width="1000" height="600" fill="#ffffff"/>
-  <text x="500" y="36" text-anchor="middle" font-size="22" font-weight="700" fill="#1d2a2a">Cloud deployment architecture (Microsoft Azure)</text>
+  <rect width="1000" height="620" fill="#ffffff"/>
+  <text x="500" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#1d2a2a">Cloud deployment architecture (Amazon Web Services)</text>
 
   <!-- internet clients -->
   <g font-size="14" fill="#1d2a2a">
     <rect x="20" y="90" width="200" height="70" rx="10" fill="#e6f2ef" stroke="#0f6e5c"/>
-    <text x="120" y="120" text-anchor="middle" font-weight="700">User A - laptop</text>
-    <text x="120" y="142" text-anchor="middle" font-size="12">terminal client (raw TCP)</text>
+    <text x="120" y="118" text-anchor="middle" font-weight="700">User A - laptop</text>
+    <text x="120" y="138" text-anchor="middle" font-size="12">terminal client, raw TCP</text>
+    <text x="120" y="153" text-anchor="middle" font-size="11" fill="#555">client.js --host 13.60.236.188</text>
 
     <rect x="20" y="190" width="200" height="70" rx="10" fill="#eef0fb" stroke="#2457a8"/>
-    <text x="120" y="220" text-anchor="middle" font-weight="700">User B - browser</text>
-    <text x="120" y="242" text-anchor="middle" font-size="12">http://&lt;IP&gt;:8080</text>
+    <text x="120" y="218" text-anchor="middle" font-weight="700">User B - laptop browser</text>
+    <text x="120" y="238" text-anchor="middle" font-size="12">http://13.60.236.188:8080</text>
+    <text x="120" y="253" text-anchor="middle" font-size="11" fill="#555">WebSocket over TCP</text>
 
     <rect x="20" y="290" width="200" height="70" rx="10" fill="#eef0fb" stroke="#2457a8"/>
-    <text x="120" y="320" text-anchor="middle" font-weight="700">User C - phone</text>
-    <text x="120" y="342" text-anchor="middle" font-size="12">browser, WebSocket</text>
+    <text x="120" y="318" text-anchor="middle" font-weight="700">User C - phone</text>
+    <text x="120" y="338" text-anchor="middle" font-size="12">browser on mobile data</text>
+    <text x="120" y="353" text-anchor="middle" font-size="11" fill="#555">WebSocket over TCP</text>
 
     <rect x="20" y="430" width="200" height="70" rx="10" fill="#fdf0ee" stroke="#b3261e"/>
-    <text x="120" y="460" text-anchor="middle" font-weight="700">Admin (you)</text>
-    <text x="120" y="482" text-anchor="middle" font-size="12">SSH, from your IP only</text>
+    <text x="120" y="458" text-anchor="middle" font-weight="700">Admin (owner)</text>
+    <text x="120" y="478" text-anchor="middle" font-size="12">EC2 Instance Connect / SSH</text>
+    <text x="120" y="493" text-anchor="middle" font-size="11" fill="#555">key pair: chat-key</text>
   </g>
 
-  <ellipse cx="330" cy="300" rx="28" ry="210" fill="#f3f3f3" stroke="#999" stroke-dasharray="6 4"/>
-  <text x="330" y="305" text-anchor="middle" font-size="13" fill="#555" transform="rotate(-90 330 305)">Public Internet</text>
+  <ellipse cx="300" cy="300" rx="26" ry="215" fill="#f3f3f3" stroke="#999" stroke-dasharray="6 4"/>
+  <text x="300" y="305" text-anchor="middle" font-size="13" fill="#555" transform="rotate(-90 300 305)">Public Internet</text>
 
-  <!-- azure box -->
-  <rect x="380" y="70" width="600" height="500" rx="14" fill="#f2f7fc" stroke="#0a5ea8" stroke-width="2"/>
-  <text x="400" y="98" font-size="15" font-weight="700" fill="#0a5ea8">Azure resource group: csc423-chat-rg (region: e.g. South Africa North)</text>
+  <!-- AWS cloud / region / VPC / subnet -->
+  <rect x="345" y="56" width="640" height="508" rx="14" fill="#fff8f0" stroke="#c96a00" stroke-width="2"/>
+  <text x="362" y="77" font-size="15" font-weight="700" fill="#c96a00">AWS Cloud</text>
 
-  <rect x="410" y="120" width="190" height="80" rx="8" fill="#fff" stroke="#0a5ea8"/>
-  <text x="505" y="148" text-anchor="middle" font-size="14" font-weight="700">Public IP address</text>
-  <text x="505" y="168" text-anchor="middle" font-size="12">static, e.g. 20.x.x.x</text>
-  <text x="505" y="186" text-anchor="middle" font-size="12">network entry point</text>
+  <rect x="360" y="86" width="612" height="466" rx="12" fill="#ffffff" stroke="#5a6b7b" stroke-dasharray="7 4"/>
+  <text x="376" y="106" font-size="13" font-weight="700" fill="#5a6b7b">Region eu-north-1 (Europe, Stockholm)</text>
 
-  <rect x="410" y="230" width="190" height="150" rx="8" fill="#fff7e6" stroke="#b37400"/>
-  <text x="505" y="256" text-anchor="middle" font-size="14" font-weight="700">Network Security Group</text>
-  <text x="505" y="276" text-anchor="middle" font-size="12">(cloud firewall, inbound)</text>
-  <text x="420" y="300" font-size="12">ALLOW TCP 5000  from Any</text>
-  <text x="420" y="318" font-size="12">ALLOW TCP 8080  from Any</text>
-  <text x="420" y="336" font-size="12">ALLOW TCP 22    from My IP</text>
-  <text x="420" y="354" font-size="12">DENY everything else</text>
-  <text x="420" y="372" font-size="12" fill="#777">(UDP not exposed)</text>
+  <rect x="470" y="114" width="490" height="426" rx="10" fill="#f3f8f3" stroke="#3b7d23" stroke-width="1.5"/>
+  <text x="486" y="134" font-size="13" font-weight="700" fill="#3b7d23">Default VPC 172.31.0.0/16</text>
 
-  <rect x="640" y="120" width="320" height="420" rx="10" fill="#fff" stroke="#0a5ea8"/>
-  <text x="800" y="146" text-anchor="middle" font-size="14" font-weight="700">Virtual Network / subnet 10.0.0.0/24</text>
-  <rect x="660" y="160" width="280" height="360" rx="8" fill="#eef6ff" stroke="#0a5ea8"/>
-  <text x="800" y="186" text-anchor="middle" font-size="14" font-weight="700">Azure VM  Standard_B1s</text>
-  <text x="800" y="204" text-anchor="middle" font-size="12">Ubuntu 24.04 LTS, private IP 10.0.0.4</text>
-  <text x="800" y="222" text-anchor="middle" font-size="12">host firewall: ufw (22, 5000, 8080)</text>
+  <rect x="560" y="142" width="388" height="386" rx="8" fill="#eaf4ea" stroke="#3b7d23"/>
+  <text x="574" y="161" font-size="12" font-weight="700" fill="#3b7d23">Public subnet, AZ eu-north-1b (172.31.32.0/20)</text>
 
-  <rect x="680" y="240" width="240" height="190" rx="8" fill="#fff" stroke="#0f6e5c"/>
-  <text x="800" y="264" text-anchor="middle" font-size="13" font-weight="700">systemd service: tcp-chat</text>
-  <text x="800" y="284" text-anchor="middle" font-size="12">node src/server.js (user: chat)</text>
-  <rect x="695" y="300" width="100" height="50" rx="6" fill="#e6f2ef" stroke="#0f6e5c"/>
-  <text x="745" y="322" text-anchor="middle" font-size="12" font-weight="700">TCP :5000</text>
-  <text x="745" y="340" text-anchor="middle" font-size="11">raw sockets</text>
-  <rect x="805" y="300" width="100" height="50" rx="6" fill="#eef0fb" stroke="#2457a8"/>
-  <text x="855" y="322" text-anchor="middle" font-size="12" font-weight="700">TCP :8080</text>
-  <text x="855" y="340" text-anchor="middle" font-size="11">HTTP + WS</text>
-  <text x="800" y="376" text-anchor="middle" font-size="12">config: /etc/tcp-chat.env</text>
-  <text x="800" y="394" text-anchor="middle" font-size="12">logs: journalctl / server.log</text>
-  <text x="800" y="412" text-anchor="middle" font-size="12">auto-restart on crash/reboot</text>
+  <!-- security group -->
+  <rect x="574" y="170" width="362" height="346" rx="8" fill="none" stroke="#b3261e" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="588" y="189" font-size="12" font-weight="700" fill="#b3261e">Security group: chat-sg (stateful firewall)</text>
+  <rect x="588" y="197" width="334" height="74" rx="6" fill="#fff7e6" stroke="#b37400"/>
+  <g font-size="11.5" fill="#1d2a2a">
+    <text x="600" y="214">Inbound ALLOW  TCP 5000  from 0.0.0.0/0   (chat)</text>
+    <text x="600" y="230">Inbound ALLOW  TCP 8080  from 0.0.0.0/0   (web + WS)</text>
+    <text x="600" y="246">Inbound ALLOW  TCP 22    (SSH, key-only login)</text>
+    <text x="600" y="262" fill="#777">Everything else denied - UDP not exposed</text>
+  </g>
 
-  <rect x="680" y="445" width="240" height="60" rx="8" fill="#fff" stroke="#999"/>
-  <text x="800" y="470" text-anchor="middle" font-size="12" font-weight="700">OS disk (managed disk)</text>
-  <text x="800" y="488" text-anchor="middle" font-size="12">code cloned from GitHub to /opt/tcp-chat</text>
+  <!-- EC2 instance -->
+  <rect x="588" y="280" width="334" height="226" rx="8" fill="#fff" stroke="#c96a00" stroke-width="1.5"/>
+  <text x="755" y="301" text-anchor="middle" font-size="14" font-weight="700">EC2 chat-server  t3.micro  Ubuntu 24.04</text>
+  <text x="755" y="319" text-anchor="middle" font-size="12">private IP 172.31.36.240  -  host firewall: ufw</text>
+  <text x="755" y="336" text-anchor="middle" font-size="12">config: /etc/tcp-chat.env  -  logs: journalctl</text>
+
+  <rect x="603" y="348" width="304" height="118" rx="8" fill="#fff" stroke="#0f6e5c"/>
+  <text x="755" y="368" text-anchor="middle" font-size="13" font-weight="700">systemd service: tcp-chat</text>
+  <text x="755" y="385" text-anchor="middle" font-size="11.5">node src/server.js (user: chat), restart on failure</text>
+  <rect x="618" y="396" width="127" height="46" rx="6" fill="#e6f2ef" stroke="#0f6e5c"/>
+  <text x="681" y="415" text-anchor="middle" font-size="12" font-weight="700">TCP :5000</text>
+  <text x="681" y="433" text-anchor="middle" font-size="11">raw socket, NDJSON</text>
+  <rect x="765" y="396" width="127" height="46" rx="6" fill="#eef0fb" stroke="#2457a8"/>
+  <text x="828" y="415" text-anchor="middle" font-size="12" font-weight="700">TCP :8080</text>
+  <text x="828" y="433" text-anchor="middle" font-size="11">HTTP + WebSocket</text>
+
+  <text x="755" y="490" text-anchor="middle" font-size="11.5">EBS 8 GiB gp3 - code cloned from GitHub to /opt/tcp-chat</text>
+
+  <!-- internet gateway (sits on the VPC edge) -->
+  <rect x="395" y="250" width="140" height="104" rx="8" fill="#ffffff" stroke="#6b3fa0" stroke-width="1.5"/>
+  <text x="465" y="273" text-anchor="middle" font-size="13" font-weight="700" fill="#6b3fa0">Internet Gateway</text>
+  <text x="465" y="292" text-anchor="middle" font-size="11.5">public 13.60.236.188</text>
+  <text x="465" y="309" text-anchor="middle" font-size="11.5">NAT</text>
+  <text x="465" y="326" text-anchor="middle" font-size="11.5">private 172.31.36.240</text>
+  <text x="465" y="344" text-anchor="middle" font-size="10.5" fill="#555">network entry point</text>
 
   <!-- arrows -->
   <g stroke="#33413f" stroke-width="2" fill="none">
-    <path d="M220 125 L410 160" marker-end="url(#a)"/>
-    <path d="M220 225 L410 165" marker-end="url(#a)"/>
-    <path d="M220 325 L410 170" marker-end="url(#a)"/>
-    <path d="M220 465 C330 470 360 300 410 300" stroke="#b3261e" marker-end="url(#a)"/>
-    <path d="M505 200 L505 230" marker-end="url(#a)"/>
-    <path d="M600 325 L695 325" marker-end="url(#a)"/>
-    <path d="M600 290 C690 270 820 270 855 300" marker-end="url(#a)"/>
+    <path d="M220 125 L395 280" marker-end="url(#a)"/>
+    <path d="M220 225 L395 295" marker-end="url(#a)"/>
+    <path d="M220 325 L395 310" marker-end="url(#a)"/>
+    <path d="M535 300 C582 300 582 419 616 419" stroke="#0f6e5c" marker-end="url(#a)"/>
+    <path d="M535 330 C552 440 575 455 630 455 L800 455 C818 455 828 452 828 445" stroke="#2457a8" marker-end="url(#a)"/>
+    <path d="M220 465 C300 470 350 360 395 335" stroke="#b3261e" marker-end="url(#r)"/>
   </g>
-  <text x="226" y="112" font-size="11" fill="#0f6e5c">TCP :5000</text>
-  <text x="226" y="212" font-size="11" fill="#2457a8">TCP :8080</text>
-  <text x="226" y="455" font-size="11" fill="#b3261e">TCP :22</text>
-  <text x="680" y="560" font-size="11" fill="#555">Azure maps the public IP to the VM's private IP (NAT).</text>
-  <text x="20" y="590" font-size="11" fill="#555">Every arrow is a separate TCP connection identified by (client IP, client port, public IP, server port). No TLS: traffic is plaintext (see report, Security).</text>
+  <text x="228" y="140" font-size="11" fill="#0f6e5c">TCP :5000</text>
+  <text x="228" y="245" font-size="11" fill="#2457a8">TCP :8080</text>
+  <text x="228" y="340" font-size="11" fill="#2457a8">TCP :8080</text>
+  <text x="232" y="452" font-size="11" fill="#b3261e">TCP :22</text>
+
+  <text x="20" y="586" font-size="11" fill="#555">Every arrow is a separate TCP connection identified by (client IP, client port, server IP, server port). Clients behind one home/campus router share one public IP and differ by client port.</text>
+  <text x="20" y="604" font-size="11" fill="#555">No TLS: traffic is plaintext (report section 8.4). Stopping the instance would change the public IP, so it is only restarted or terminated.</text>
 </svg>

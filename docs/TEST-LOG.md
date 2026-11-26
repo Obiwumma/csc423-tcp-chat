@@ -32,20 +32,22 @@ Server log excerpt for test 13 (abrupt termination):
 [INFO] DISCONNECT #20 kb_gcbqc 127.0.0.1:40314 reason=error/reset (open connections: 1)
 ```
 
-## B. Cloud tests (fill in after deployment)
+## B. Cloud tests
 
-**Server:** Azure VM Standard_B1s, public IP `__________`, ports 5000 / 8080
-**Date/time:** `__________`
+**Server:** AWS EC2 `chat-server`, t3.micro, Ubuntu 24.04, region eu-north-1 (Stockholm), public IP `13.60.236.188`, ports 5000 / 8080
+**Client:** Windows 10 laptop on Wi-Fi (and a phone on mobile data for C3/C4)
+**Dates:** deployed 2026-11-17; cloud suite and measurements run 2026-11-26
 
 | # | Test | Steps | Expected | Result / evidence |
 |---|---|---|---|---|
-| C1 | Port reachability | `Test-NetConnection <IP> -Port 5000` and `-Port 8080` | `TcpTestSucceeded : True` | screenshot |
-| C2 | Automated suite against cloud | `node tests/run-tests.js --host <IP>` | 16/16 (test 16 checks the page) | paste output |
-| C3 | Two users, two directions | Terminal client on laptop + browser on phone (mobile data); each sends a message | Both see both messages | screenshot |
-| C4 | Three simultaneous users | Add a browser tab | All three see each other | screenshot |
-| C5 | Private message | `/msg <user> hi` | Only target sees it | screenshot |
-| C6 | Reconnect | Close one client, others keep chatting, reopen with same name | Leave + join notices; chat continues | screenshot |
-| C7 | Abrupt disconnect | `/crash` in terminal client | Server log shows `ECONNRESET`, user removed | `journalctl` screenshot |
-| C8 | Malformed input on the deployed server | On the VM: `nc 127.0.0.1 5000`, then type `not json` | `{"type":"error","message":"Malformed JSON"}` and the connection stays open | screenshot |
-| C9 | Server restart | `sudo systemctl restart tcp-chat` | Clients see "shutting down", can reconnect after restart | screenshot |
-| C10 | Blocked port | `Test-NetConnection <IP> -Port 3000` | Fails (NSG blocks it) | screenshot |
+| C1 | Port reachability | `Test-NetConnection 13.60.236.188 -Port 5000` and `-Port 8080` | `TcpTestSucceeded : True` | **PASS**: both True (2026-11-26) |
+| C2 | Automated suite against cloud | `node tests/run-tests.js --host 13.60.236.188 --tcp 5000 --web 8080` | 16/16 | **PASS**: 16/16, [`test-output-cloud.txt`](test-output-cloud.txt). The first run was 14/16 because two tests used fixed localhost-length waits; fixed (see REPORT §7). |
+| C3 | Two users, two directions | Terminal client on laptop + browser; each sends a message | Both see both messages | **PASS**: `Pas` (raw TCP) and `lok` (browser) online together; `kick` and `joe` (two browsers) joined from 197.211.61.31:4209 / :4213. Screenshot `cloud-three-users.png` |
+| C4 | Three simultaneous users | Terminal + laptop browser + phone on mobile data | All three see each other | Screenshot `cloud-three-users.png` |
+| C5 | Private message | `/msg <user> hi` | Only target sees it | Screenshot `cloud-three-users.png`; also covered by C2 test 11 |
+| C6 | Reconnect | Close one client, others keep chatting, reopen with same name | Leave + join notices; chat continues | Screenshot `cloud-disconnect.png`; also covered by C2 test 12 |
+| C7 | Abrupt disconnect | `/crash` in terminal client | Server log shows `ECONNRESET`, user removed | Screenshot `cloud-disconnect.png`; also covered by C2 test 13 |
+| C8 | Malformed input on the deployed server | Real Internet scanners sent non-JSON data to port 5000 | `Malformed JSON` error per line, server keeps running | **PASS**: log shows `ERROR #9 69.5.169.48:12256: Malformed JSON` → `ECONNRESET` → `DISCONNECT ... (not joined)`; the service stayed `active (running)`. Also covered by C2 test 6. |
+| C9 | Server restart | `sudo systemctl restart tcp-chat` | Clients see "shutting down", can reconnect after restart | **Observed**: the service restarted on 2026-11-18 around 06:40 UTC (automatic Ubuntu updates); systemd brought it back and users joined afterwards |
+| C10 | Blocked port | `Test-NetConnection 13.60.236.188 -Port 3000` | Fails (security group blocks it) | **PASS**: `TcpTestSucceeded : False` (2026-11-26) |
+| C11 | Internet round-trip time | `node experiments/perf.js rtt --host 13.60.236.188 --port 5000 --count 50` | Measured | min 195.4 / avg 267.2 / p95 301.4 / max 746.7 ms, [`../captures/cloud-rtt.txt`](../captures/cloud-rtt.txt) |

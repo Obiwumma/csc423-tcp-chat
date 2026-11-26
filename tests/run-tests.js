@@ -23,6 +23,13 @@ const HOST = REMOTE || '127.0.0.1';
 const TCP_PORT = Number(arg('tcp', REMOTE ? 5000 : 5101));
 const WEB_PORT = Number(arg('web', REMOTE ? 8080 : 8181));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Poll until at least `n` received messages match `pred`, or `ms` passes.
+// Used instead of a fixed sleep so tests also work over a slow Internet path.
+async function waitCount(client, pred, n, ms = 3000) {
+  const end = Date.now() + ms;
+  while (client.messages.filter(pred).length < n && Date.now() < end) await sleep(25);
+  return client.messages.filter(pred);
+}
 const uniq = () => Math.random().toString(36).slice(2, 7);
 
 // ---------------------------------------------------------------------------
@@ -153,8 +160,7 @@ async function main() {
     const c = new TcpTestClient(); await c.connect();
     const bad = ['this is not json\n', '[1,2,3]\n', '{"no_type":true}\n', '{"type":"chat","text":"before join"}\n', '{"type":"teleport"}\n', '{"type": \n'];
     for (const b of bad) c.sendRaw(b);
-    await sleep(300);
-    const errors = c.messages.filter((m) => m.type === 'error').map((m) => m.message);
+    const errors = (await waitCount(c, (m) => m.type === 'error', bad.length)).map((m) => m.message);
     assert(errors.length === bad.length, `expected ${bad.length} errors, got ${errors.length}: ${errors}`);
     const w = await c.join('valid_' + uniq());
     assert(w.type === 'welcome', 'connection unusable after bad input');
@@ -179,8 +185,8 @@ async function main() {
     c.messages = [];
     c.send({ type: 'chat', text: '   ' });
     c.send({ type: 'chat', text: 'y'.repeat(501) });
-    await sleep(200);
-    assert(c.messages.filter((m) => m.type === 'error').length === 2, 'invalid text accepted');
+    const errs = await waitCount(c, (m) => m.type === 'error', 2);
+    assert(errs.length === 2, 'invalid text accepted');
     c.end();
   });
 
