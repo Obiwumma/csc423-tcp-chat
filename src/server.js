@@ -173,6 +173,10 @@ wss.on('connection', (ws, req) => {
   };
   room.addClient(client);
 
+  // Heartbeat (see the timer below): every pong reply proves the browser is still there.
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+
   ws.on('message', (data) => {
     const result = decode(data.toString());
     if (!result.ok) return room.sendError(client, result.error);
@@ -187,6 +191,31 @@ wss.on('connection', (ws, req) => {
   });
 });
 
+// HEARTBEAT for browser connections.
+// Phones are the problem here: when the screen locks or the phone switches
+// between Wi-Fi and mobile data, the connection can die WITHOUT a FIN or RST
+// reaching us. Also, routers and mobile networks silently drop connections
+// that carry no traffic for a while. Without a heartbeat the server keeps a
+// "ghost" user online forever and messages to it go nowhere.
+//
+// Every 20 seconds we send each browser a WebSocket "ping" frame. Browsers
+// answer with a "pong" frame automatically (no page code needed).
+//   - The traffic keeps routers from treating the connection as idle.
+//   - If there was no pong since the last ping, the browser is gone, so we
+//     terminate() the connection. That fires 'close', which removes the user.
+const HEARTBEAT_MS = Number(process.env.HEARTBEAT_MS || 20 * 1000);
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.isAlive) {
+      ws.terminate();
+      continue;
+    }
+    ws.isAlive = false;
+    ws.ping();
+  }
+}, HEARTBEAT_MS);
+wss.on('close', () => clearInterval(heartbeat));
+
 // ===========================================================================
 // START + GRACEFUL SHUTDOWN
 // ===========================================================================
@@ -199,6 +228,7 @@ function shutdown(signal) {
     c.send({ type: 'system', event: 'shutdown', text: 'Server is shutting down' });
     c.close();
   }
+  clearInterval(heartbeat);
   tcpServer.close();
   httpServer.close();
   setTimeout(() => process.exit(0), 500).unref();

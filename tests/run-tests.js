@@ -102,7 +102,7 @@ async function main() {
   let server;
   if (!REMOTE) {
     server = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], {
-      env: { ...process.env, TCP_PORT, WEB_PORT, HOST: '127.0.0.1' },
+      env: { ...process.env, TCP_PORT, WEB_PORT, HOST: '127.0.0.1', HEARTBEAT_MS: 500 },
     });
     server.serverLog = '';
     server.stdout.on('data', (d) => (server.serverLog += d));
@@ -278,6 +278,57 @@ async function main() {
     for (let i = 0; i < 40 && !wsMsgs.some((m) => m.text === 'hi from terminal ' + tag); i++) await sleep(50);
     assert(wsMsgs.some((m) => m.text === 'hi from terminal ' + tag), 'browser did not get terminal message');
     ws.close(); t.end();
+  });
+
+  // Helper: open a WebSocket, collect its messages, wait until it is open.
+  async function openWs(options) {
+    const ws = new WebSocket(`ws://${HOST}:${WEB_PORT}`, options);
+    ws.messages = [];
+    ws.on('message', (d) => ws.messages.push(JSON.parse(d)));
+    await new Promise((r, j) => { ws.on('open', r); ws.on('error', j); });
+    return ws;
+  }
+  async function wsWaitFor(ws, pred, ms = 3000) {
+    const end = Date.now() + ms;
+    while (!ws.messages.some(pred) && Date.now() < end) await sleep(25);
+    return ws.messages.find(pred);
+  }
+
+  await test('Phone reconnect: same browser key takes over its dead connection; other keys are refused', async () => {
+    const name = 'phone_' + uniq();
+    const t = new TcpTestClient(); await t.connect(); await t.join('lap_' + uniq());
+    const old = await openWs();
+    old.send(JSON.stringify({ type: 'join', username: name, key: 'k1' }));
+    assert(await wsWaitFor(old, (m) => m.type === 'welcome'), 'first join failed');
+
+    // A stranger with a different key cannot steal the name.
+    const stranger = await openWs();
+    stranger.send(JSON.stringify({ type: 'join', username: name, key: 'other' }));
+    assert(await wsWaitFor(stranger, (m) => m.type === 'error' && /taken/.test(m.message)), 'stranger was not refused');
+
+    // The same browser (same key) reconnects while the old socket is still "open".
+    const fresh = await openWs();
+    fresh.send(JSON.stringify({ type: 'join', username: name, key: 'k1' }));
+    assert(await wsWaitFor(fresh, (m) => m.type === 'welcome'), 'rejoin with same key failed');
+
+    // Messages now flow both ways on the new connection.
+    fresh.send(JSON.stringify({ type: 'chat', text: 'back again' }));
+    await t.waitFor((m) => m.type === 'chat' && m.text === 'back again');
+    t.send({ type: 'chat', text: 'welcome back' });
+    assert(await wsWaitFor(fresh, (m) => m.text === 'welcome back'), 'reconnected browser did not get message');
+    assert(!t.has((m) => m.type === 'system' && m.event === 'leave' && m.username === name), 'should not announce a leave');
+    old.close(); stranger.close(); fresh.close(); t.end();
+  });
+
+  if (!REMOTE) await test('Heartbeat: a browser that stops answering pings is removed (no ghost users)', async () => {
+    const name = 'ghost_' + uniq();
+    const t = new TcpTestClient(); await t.connect(); await t.join('watch_' + uniq());
+    // autoPong:false = behave like a phone whose network silently died.
+    const ws = await openWs({ autoPong: false });
+    ws.send(JSON.stringify({ type: 'join', username: name }));
+    await wsWaitFor(ws, (m) => m.type === 'welcome');
+    await t.waitFor((m) => m.type === 'system' && m.event === 'leave' && m.username === name, 3000);
+    t.end();
   });
 
   await test('Chatbot answers @bot commands', async () => {

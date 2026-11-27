@@ -67,97 +67,250 @@
 </div>
 
 <script>
-// The browser opens a WebSocket to the same host and port that served this
-// page. Under the hood: TCP handshake -> HTTP "Upgrade: websocket" request ->
-// "101 Switching Protocols" -> WebSocket frames on that same TCP connection.
-const $ = (id) => document.getElementById(id);
-let ws, me = null;
+// ---------------------------------------------------------------------------
+// The browser cannot open a raw TCP socket, so it uses a WebSocket to the same
+// host and port that served this page. Under the hood: TCP handshake ->
+// HTTP "Upgrade: websocket" request -> "101 Switching Protocols" -> WebSocket
+// messages travel on that same TCP connection.
+//
+// Phones often lose the connection (screen locks, Wi-Fi <-> mobile data).
+// So this page:
+//   1. reconnects automatically and joins again with the same name, and
+//   2. sends a small "ping" every 15 seconds. If the server has not answered
+//      anything for 40 seconds, the connection is treated as dead and replaced.
+// ---------------------------------------------------------------------------
 
-function addLine(cls, html) {
-  const div = document.createElement('div');
-  div.className = 'msg ' + cls;
-  div.innerHTML = html;
-  $('log').appendChild(div);
-  $('log').scrollTop = $('log').scrollHeight;
+let socket = null;      // the current WebSocket
+let myName = null;      // our username once the server has welcomed us
+let joined = false;     // true after the first successful join
+let lastHeard = 0;      // time (ms) we last received anything from the server
+let userAskedPing = false;
+
+// A random secret for this browser tab. If our connection drops and we join
+// again, the server sees the same key and knows it is really us coming back.
+const myKey = Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+// ---- small helpers --------------------------------------------------------
+
+function el(id) {
+  return document.getElementById(id);
 }
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const t = (ts) => new Date(ts || Date.now()).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
-const send = (obj) => ws && ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(obj));
 
-function connect(username) {
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}`);
-  $('status').textContent = 'connecting...';
+// Make text safe to put inside HTML (so nobody can inject tags).
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
-  ws.onopen = () => {
-    $('status').textContent = `connected to ${location.host} (WebSocket over TCP)`;
-    send({ type: 'join', username });
+function timeText(ts) {
+  return new Date(ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function addLine(cssClass, html) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + cssClass;
+  div.innerHTML = html;
+  el('log').appendChild(div);
+  el('log').scrollTop = el('log').scrollHeight; // scroll to the newest message
+}
+
+function setStatus(text) {
+  el('status').textContent = text;
+}
+
+function enableInput(on) {
+  el('text').disabled = !on;
+  el('sendBtn').disabled = !on;
+}
+
+function isOpen() {
+  return socket !== null && socket.readyState === WebSocket.OPEN;
+}
+
+function send(obj) {
+  if (!isOpen()) return false;
+  socket.send(JSON.stringify(obj));
+  return true;
+}
+
+// ---- connecting -----------------------------------------------------------
+
+function connect() {
+  // Forget the old socket completely so its events cannot confuse us.
+  if (socket !== null) {
+    socket.onopen = socket.onmessage = socket.onclose = null;
+    socket.close();
+  }
+
+  const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
+  socket = new WebSocket(protocol + '://' + location.host);
+  setStatus('connecting...');
+
+  socket.onopen = function () {
+    lastHeard = Date.now();
+    setStatus('connected to ' + location.host + ' (WebSocket over TCP)');
+    send({ type: 'join', username: el('name').value.trim(), key: myKey });
   };
 
-  ws.onmessage = (e) => {
-    const m = JSON.parse(e.data);
-    switch (m.type) {
-      case 'welcome':
-        me = m.username;
-        $('join').style.display = 'none';
-        $('text').disabled = $('sendBtn').disabled = false;
-        $('text').focus();
-        addLine('sys', `You joined as <b>${esc(me)}</b>. ${esc(m.text)}`);
-        renderUsers(m.users);
-        break;
-      case 'chat':
-        addLine(m.from === 'bot' ? 'bot' : '', `<span class="t">${t(m.ts)}</span><span class="who">${esc(m.from)}</span>: ${esc(m.text)}`);
-        break;
-      case 'dm':
-        addLine('dm', `<span class="t">${t(m.ts)}</span><span class="who">${esc(m.from)} &rarr; ${esc(m.to)}</span> (private): ${esc(m.text)}`);
-        break;
-      case 'system': addLine('sys', esc(m.text)); break;
-      case 'users': renderUsers(m.users); break;
-      case 'pong': addLine('sys', `Round-trip time: ${Date.now() - m.t} ms`); break;
-      case 'error':
-        if (!me) $('joinErr').textContent = m.message;
-        else addLine('err', esc(m.message));
-        break;
+  socket.onmessage = function (event) {
+    lastHeard = Date.now();
+    handleMessage(JSON.parse(event.data));
+  };
+
+  socket.onclose = function (event) {
+    setStatus('disconnected (code ' + event.code + ')');
+    enableInput(false);
+    myName = null;
+
+    if (joined) {
+      // We were chatting: try again in 2 seconds.
+      addLine('sys', 'Connection lost. Reconnecting...');
+      setTimeout(reconnectIfNeeded, 2000);
+    } else {
+      el('join').style.display = 'flex';
     }
   };
-
-  ws.onclose = (e) => {
-    $('status').textContent = `disconnected (code ${e.code})`;
-    $('text').disabled = $('sendBtn').disabled = true;
-    if (me) addLine('sys', 'Disconnected. Refresh the page to rejoin.');
-    else { $('join').style.display = 'flex'; }
-    me = null;
-  };
 }
 
-function renderUsers(list) {
-  $('users').innerHTML = list.map((u) => `<li data-u="${esc(u)}">${esc(u)}${u === me ? ' (you)' : ''}</li>`).join('');
+function reconnectIfNeeded() {
+  if (joined && !isOpen()) connect();
 }
-$('users').addEventListener('click', (e) => {
-  const u = e.target.dataset && e.target.dataset.u;
-  if (u && u !== me) { $('text').value = `/msg ${u} `; $('text').focus(); }
+
+// ---- messages from the server --------------------------------------------
+
+function handleMessage(m) {
+  if (m.type === 'welcome') {
+    const firstTime = !joined;
+    myName = m.username;
+    joined = true;
+    el('join').style.display = 'none';
+    enableInput(true);
+    if (firstTime) {
+      addLine('sys', 'You joined as <b>' + escapeHtml(myName) + '</b>. ' + escapeHtml(m.text));
+      el('text').focus();
+    } else {
+      addLine('sys', 'Reconnected as <b>' + escapeHtml(myName) + '</b>.');
+    }
+    showUsers(m.users);
+
+  } else if (m.type === 'chat') {
+    const cssClass = m.from === 'bot' ? 'bot' : '';
+    addLine(cssClass, '<span class="t">' + timeText(m.ts) + '</span><span class="who">' + escapeHtml(m.from) + '</span>: ' + escapeHtml(m.text));
+
+  } else if (m.type === 'dm') {
+    addLine('dm', '<span class="t">' + timeText(m.ts) + '</span><span class="who">' + escapeHtml(m.from) + ' &rarr; ' + escapeHtml(m.to) + '</span> (private): ' + escapeHtml(m.text));
+
+  } else if (m.type === 'system') {
+    addLine('sys', escapeHtml(m.text));
+    if (m.event === 'bye') joined = false; // we chose to leave: do not reconnect
+
+  } else if (m.type === 'users') {
+    showUsers(m.users);
+
+  } else if (m.type === 'pong') {
+    // Our automatic pings also get a pong; only show the ones the user asked for.
+    if (userAskedPing) {
+      addLine('sys', 'Round-trip time: ' + (Date.now() - m.t) + ' ms');
+      userAskedPing = false;
+    }
+
+  } else if (m.type === 'error') {
+    if (myName === null) {
+      // The join was refused (bad or taken name): show the join box again.
+      joined = false;
+      el('join').style.display = 'flex';
+      el('joinErr').textContent = m.message;
+    } else {
+      addLine('err', escapeHtml(m.message));
+    }
+  }
+}
+
+function showUsers(list) {
+  let html = '';
+  for (const name of list) {
+    const you = name === myName ? ' (you)' : '';
+    html += '<li data-u="' + escapeHtml(name) + '">' + escapeHtml(name) + you + '</li>';
+  }
+  el('users').innerHTML = html;
+}
+
+// ---- keeping the connection healthy ---------------------------------------
+
+setInterval(function () {
+  if (!joined) return;
+  if (!isOpen()) return reconnectIfNeeded();
+
+  if (Date.now() - lastHeard > 40000) {
+    // 40 seconds of silence: the connection is dead even if the browser
+    // has not noticed yet. Replace it with a fresh one.
+    addLine('sys', 'Connection stopped responding. Reconnecting...');
+    connect();
+  } else {
+    send({ type: 'ping', t: Date.now() });
+  }
+}, 15000);
+
+// When the phone screen turns back on, or you come back to this tab,
+// check the connection straight away instead of waiting.
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState !== 'visible' || !joined) return;
+  if (!isOpen() || Date.now() - lastHeard > 25000) connect();
+  else send({ type: 'ping', t: Date.now() });
 });
 
-$('joinForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  $('joinErr').textContent = '';
-  const name = $('name').value.trim();
-  if (ws && ws.readyState === WebSocket.OPEN) send({ type: 'join', username: name });
-  else connect(name);
+// ---- buttons and forms ----------------------------------------------------
+
+// Click a name in the user list to start a private message.
+el('users').addEventListener('click', function (e) {
+  const name = e.target.dataset && e.target.dataset.u;
+  if (name && name !== myName) {
+    el('text').value = '/msg ' + name + ' ';
+    el('text').focus();
+  }
 });
 
-$('send').addEventListener('submit', (e) => {
+el('joinForm').addEventListener('submit', function (e) {
   e.preventDefault();
-  const text = $('text').value.trim();
+  el('joinErr').textContent = '';
+  const name = el('name').value.trim();
+  if (isOpen()) send({ type: 'join', username: name, key: myKey });
+  else connect(); // onopen sends the join
+});
+
+el('send').addEventListener('submit', function (e) {
+  e.preventDefault();
+  const text = el('text').value.trim();
   if (!text) return;
-  if (text === '/quit') send({ type: 'leave' });
-  else if (text === '/users') send({ type: 'list' });
-  else if (text === '/ping') send({ type: 'ping', t: Date.now() });
-  else if (text.startsWith('/msg ')) {
-    const [, to, ...rest] = text.split(' ');
-    send({ type: 'dm', to, text: rest.join(' ') });
-  } else send({ type: 'chat', text });
-  $('text').value = '';
+
+  let message;
+  if (text === '/quit') {
+    message = { type: 'leave' };
+  } else if (text === '/users') {
+    message = { type: 'list' };
+  } else if (text === '/ping') {
+    userAskedPing = true;
+    message = { type: 'ping', t: Date.now() };
+  } else if (text.startsWith('/msg ')) {
+    const parts = text.split(' ');           // ["/msg", "name", "hello", "there"]
+    const to = parts[1];
+    const body = parts.slice(2).join(' ');   // "hello there"
+    message = { type: 'dm', to: to, text: body };
+  } else {
+    message = { type: 'chat', text: text };
+  }
+
+  if (send(message)) {
+    el('text').value = '';
+  } else {
+    // Not connected right now: keep the text so it can be sent again.
+    addLine('err', 'Not connected - reconnecting, press Send again in a moment.');
+    reconnectIfNeeded();
+  }
 });
 </script>
 </body>
