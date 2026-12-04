@@ -237,9 +237,61 @@ If port 22 is blocked on your network, use EC2 Instance Connect instead (it has 
 
 ## 10. Security notes
 
-- **Ports:** only 5000 and 8080 are public for the app, plus 22 for administration (see section 3 for restricting it). The rules are enforced twice: by the security group (cloud firewall) and by `ufw` on the instance. UDP is not opened.
+- **Ports:** only 5000 and 8080 are public for the app, plus 22 for administration (see section 3 for restricting it). The rules are enforced twice: by the security group (cloud firewall) and by `ufw` on the instance. UDP is not opened on the server: voice-call audio (UDP) flows directly between the two browsers. After §12, ports 80 and 443 are also open for HTTPS.
 - **No secrets in Git:** the app needs no passwords or keys. Configuration comes from environment variables in `/etc/tcp-chat.env`. The SSH private key stays on your PC. `.gitignore` blocks `.env`, `.pem` and `.key` files.
 - **Least privilege:** the server runs as the unprivileged `chat` user (not root), with `NoNewPrivileges` and `ProtectSystem` in the systemd unit.
 - **No TLS (a stated limitation):** chat traffic on 5000 and 8080 is **plaintext**, so anyone on the network path could read it. Don't type anything sensitive.
   - Why we left it out: browsers only trust TLS certificates issued for a **domain name**, and this deployment uses a bare IP address.
   - How it could be added: a domain plus a reverse proxy such as Caddy or Nginx with Let's Encrypt, giving HTTPS/WSS on 443. For the raw TCP port, Node's built-in `tls` module could wrap the same socket code.
+
+---
+
+## 11. CI/CD: automatic test and deploy
+
+File: [`.github/workflows/ci-cd.yml`](../.github/workflows/ci-cd.yml). GitHub runs it for you; see the **Actions** tab of the repository.
+
+| Stage | When | What |
+|---|---|---|
+| **CI** (test) | every push and pull request | `npm ci`, `npm test`, start the server and check `/health` |
+| **CD** (deploy) | push to `main`, only if CI passed | SSH to EC2 → `git reset --hard origin/main` → `npm ci` → `systemctl restart tcp-chat` → check `/health` |
+
+**One-time setup for CD** (CI needs no setup):
+
+1. GitHub → repository → **Settings → Secrets and variables → Actions → New repository secret**. Add:
+
+   | Name | Value |
+   |---|---|
+   | `EC2_HOST` | `13.60.236.188` |
+   | `EC2_USER` | `ubuntu` |
+   | `EC2_SSH_KEY` | the whole contents of `chat-key.pem`, including the `-----BEGIN` and `-----END` lines |
+
+2. **Let GitHub reach SSH.** GitHub's servers connect from changing addresses, so the SSH rule in `chat-sg` must allow **Anywhere-IPv4** on port 22. This is safe enough here because login only works with the key, never a password.
+3. Nothing else: the `ubuntu` user can already use `sudo` without a password on EC2.
+4. Push a commit to `main` and watch **Actions**. The deploy log ends with `{"ok":true,...}` and `Deployed commit: ...`.
+
+Until the three secrets exist, the deploy job prints "Deploy secrets not set" and is skipped, so the pipeline stays green.
+
+**Recommended:** GitHub → Settings → **Branches** → add a rule for `main` → *Require status checks to pass* → choose `test`. Then broken code cannot be merged.
+
+## 12. HTTPS for voice calls
+
+Browsers only give a page the microphone on `https://` or `localhost`. Chat keeps working on `http://13.60.236.188:8080`, but voice calls need HTTPS.
+
+1. In `chat-sg` add inbound rules: **HTTP TCP 80** and **HTTPS TCP 443**, source **Anywhere-IPv4**.
+2. On the instance:
+   ```bash
+   sudo bash /opt/tcp-chat/deploy/enable-https.sh
+   ```
+   This installs **Caddy**, gets a free Let's Encrypt certificate for `13-60-236-188.sslip.io` (a free name that points to your IP, no sign-up), and forwards HTTPS and WebSocket traffic to the chat server on port 8080.
+3. Open **https://13-60-236-188.sslip.io** in two browsers, join, click 📞.
+
+**What travels where during a call:**
+
+```
+Browser A ──TCP (wss, port 443)──> Caddy ──> chat server ──> Browser B     call setup only
+Browser A <════════════ UDP (RTP audio, peer to peer) ════════════> Browser B    the voice
+```
+
+The server opens no UDP port; the audio goes directly between the two browsers. A public STUN server (`stun.l.google.com`) tells each browser its public address. On a few strict networks (some university or company Wi-Fi) a direct UDP path is blocked and the call shows "Call failed". Fixing that needs a TURN relay server (for example `coturn`), which is not set up in this project.
+
+**Capture the UDP audio for the report** (on one of the calling PCs, in Wireshark): filter `udp` while a call runs, then right-click a packet → *Decode As* → RTP, or just filter `rtp || stun`.

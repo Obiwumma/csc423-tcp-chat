@@ -93,6 +93,7 @@ class ChatRoom {
     if (msg.type === 'join') return this.handleJoin(client, msg);
     if (msg.type === 'chat') return this.handleChat(client, msg);
     if (msg.type === 'dm') return this.handleDirectMessage(client, msg);
+    if (msg.type === 'call') return this.handleCall(client, msg);
 
     if (msg.type === 'list') {
       return client.send({ type: 'users', users: this.usernames() });
@@ -169,7 +170,35 @@ class ChatRoom {
     target.send(out);
     if (target !== client) client.send(out); // the sender sees a copy too
   }
+
+  // ---- voice calls ---------------------------------------------------------
+  // The voice itself does NOT go through this server. Two browsers send their
+  // audio straight to each other with WebRTC, over UDP. The server's only job
+  // is "signaling": passing a few small setup messages between the two
+  // browsers so they can find each other. We just forward them.
+  //
+  //   {"type":"call","to":"tobi","action":"offer","data":{...}}
+  //
+  // action: offer | answer | ice | reject | busy | end
+  handleCall(client, msg) {
+    if (!CALL_ACTIONS.has(msg.action)) return this.sendError(client, 'Unknown call action');
+
+    const target = this.findByName(msg.to);
+    if (!target) return this.sendError(client, `No user named "${msg.to}" is online`);
+    if (target === client) return this.sendError(client, 'You cannot call yourself');
+    if (target.transport !== 'websocket') {
+      // The terminal client cannot play audio.
+      return this.sendError(client, `${target.username} uses the terminal client and cannot take voice calls`);
+    }
+
+    if (msg.action === 'offer') log.info(`CALL       ${client.username} -> ${target.username}`);
+    if (msg.action === 'end') log.info(`CALL-END   ${client.username} -> ${target.username}`);
+
+    target.send({ type: 'call', from: client.username, action: msg.action, data: msg.data || null });
+  }
 }
+
+const CALL_ACTIONS = new Set(['offer', 'answer', 'ice', 'reject', 'busy', 'end']);
 
 function systemMessage(event, username, text) {
   return { type: 'system', event, username, text, ts: Date.now() };

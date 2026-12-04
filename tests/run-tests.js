@@ -331,6 +331,47 @@ async function main() {
     t.end();
   });
 
+  // --- 6. Voice call signaling -------------------------------------------
+  await test('Voice call: setup messages are forwarded only to the called browser', async () => {
+    const tag = uniq();
+    const [a, b, c] = [await openWs(), await openWs(), await openWs()];
+    a.send(JSON.stringify({ type: 'join', username: 'ca_' + tag }));
+    b.send(JSON.stringify({ type: 'join', username: 'cb_' + tag }));
+    c.send(JSON.stringify({ type: 'join', username: 'cc_' + tag }));
+    for (const ws of [a, b, c]) assert(await wsWaitFor(ws, (m) => m.type === 'welcome'), 'join failed');
+
+    a.send(JSON.stringify({ type: 'call', to: 'cb_' + tag, action: 'offer', data: { sdp: 'fake-offer' } }));
+    const offer = await wsWaitFor(b, (m) => m.type === 'call' && m.action === 'offer');
+    assert(offer && offer.from === 'ca_' + tag && offer.data.sdp === 'fake-offer', 'offer not forwarded');
+
+    b.send(JSON.stringify({ type: 'call', to: 'ca_' + tag, action: 'answer', data: { sdp: 'fake-answer' } }));
+    assert(await wsWaitFor(a, (m) => m.type === 'call' && m.action === 'answer'), 'answer not forwarded');
+
+    a.send(JSON.stringify({ type: 'call', to: 'cb_' + tag, action: 'end' }));
+    assert(await wsWaitFor(b, (m) => m.type === 'call' && m.action === 'end'), 'end not forwarded');
+    await sleep(200);
+    assert(!c.messages.some((m) => m.type === 'call'), 'a third user saw call messages');
+    a.close(); b.close(); c.close();
+  });
+
+  await test('Voice call: terminal users, unknown users and bad actions are refused', async () => {
+    const tag = uniq();
+    const t = new TcpTestClient(); await t.connect(); await t.join('ct_' + tag);
+    const ws = await openWs();
+    ws.send(JSON.stringify({ type: 'join', username: 'cw_' + tag }));
+    await wsWaitFor(ws, (m) => m.type === 'welcome');
+
+    ws.send(JSON.stringify({ type: 'call', to: 'ct_' + tag, action: 'offer', data: {} }));
+    assert(await wsWaitFor(ws, (m) => m.type === 'error' && /terminal/.test(m.message)), 'call to terminal user not refused');
+    ws.send(JSON.stringify({ type: 'call', to: 'nobody_' + tag, action: 'offer', data: {} }));
+    assert(await wsWaitFor(ws, (m) => m.type === 'error' && /No user/.test(m.message)), 'call to unknown user not refused');
+    ws.send(JSON.stringify({ type: 'call', to: 'ct_' + tag, action: 'explode' }));
+    assert(await wsWaitFor(ws, (m) => m.type === 'error' && /Unknown call action/.test(m.message)), 'bad action not refused');
+    await sleep(200);
+    assert(!t.has((m) => m.type === 'call'), 'terminal user received a call message');
+    ws.close(); t.end();
+  });
+
   await test('Chatbot answers @bot commands', async () => {
     const c = new TcpTestClient(); await c.connect(); await c.join('botq_' + uniq());
     c.send({ type: 'chat', text: '@bot echo ping-pong' });

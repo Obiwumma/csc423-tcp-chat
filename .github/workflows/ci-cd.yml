@@ -1,0 +1,83 @@
+# CI/CD pipeline
+# ---------------------------------------------------------------------------
+# CI (every push and pull request): install, run all tests, check the server starts.
+# CD (only pushes to main, only if CI passed): log in to the EC2 server over SSH,
+#     pull the new code, restart the chat service, check /health.
+#
+# CD needs 3 repository secrets (GitHub: Settings -> Secrets and variables -> Actions):
+#   EC2_HOST     public IP of the server, e.g. 13.60.236.188
+#   EC2_USER     SSH user, e.g. ubuntu
+#   EC2_SSH_KEY  the full private key (.pem file contents)
+# Until they exist, the deploy job is skipped (not failed).
+# Setup steps: docs/DEPLOYMENT.md, section 11.
+# ---------------------------------------------------------------------------
+name: CI/CD
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run the tests
+        run: npm test
+
+      - name: Check the server starts and answers /health
+        run: |
+          node src/server.js &
+          SERVER_PID=$!
+          sleep 2
+          curl --fail --silent http://127.0.0.1:8080/health
+          kill $SERVER_PID
+
+  deploy:
+    needs: test   # only runs if every test passed
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_USER: ${{ secrets.EC2_USER }}
+      EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+    steps:
+      - name: Skip if the deploy secrets are not set yet
+        id: check
+        run: |
+          if [ -z "$EC2_HOST" ] || [ -z "$EC2_USER" ] || [ -z "$EC2_SSH_KEY" ]; then
+            echo "Deploy secrets not set - skipping deployment."
+            echo "ready=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy to EC2 and restart the chat server
+        if: steps.check.outputs.ready == 'yes'
+        run: |
+          mkdir -p ~/.ssh
+          echo "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "$EC2_USER@$EC2_HOST" '
+            set -e
+            cd /opt/tcp-chat
+            sudo -u chat git fetch origin main
+            sudo -u chat git reset --hard origin/main
+            sudo -u chat npm ci --omit=dev
+            sudo systemctl restart tcp-chat
+            sleep 2
+            curl --fail --silent http://127.0.0.1:8080/health
+            echo
+            echo "Deployed commit: $(sudo -u chat git log -1 --oneline)"
+          '

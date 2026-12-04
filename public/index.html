@@ -35,6 +35,14 @@
   #join p { margin:0 0 14px; color:var(--muted); font-size:14px; }
   #join form { padding:0; border:0; background:none; }
   #joinErr { color:#b3261e; font-size:13px; min-height:18px; margin-top:8px; }
+  .callBtn { padding:2px 6px; margin-left:6px; font-size:13px; background:none; border:1px solid var(--line); color:var(--ink); }
+  .callBtn:hover { border-color:var(--accent); }
+  #callBar { display:none; align-items:center; gap:10px; padding:10px 18px; background:#e3f1ec; border-top:1px solid var(--line); font-size:15px; }
+  #callBar.show { display:flex; }
+  #callText { flex:1; }
+  #callBar button { padding:6px 12px; font-size:14px; }
+  #callBar .red { background:#b3261e; }
+  #callBar .grey { background:#6b7570; }
   .hint { font-size:12px; color:var(--muted); padding:0 18px 10px; background:var(--panel); }
   @media (max-width:640px){ aside { display:none; } }
 </style>
@@ -48,11 +56,20 @@
   <div id="log"></div>
   <aside><h2>Online</h2><ul id="users"></ul></aside>
 </main>
+<!-- Voice call bar: hidden until a call starts or rings. -->
+<div id="callBar">
+  <span id="callText"></span>
+  <button id="acceptBtn">Accept</button>
+  <button id="rejectBtn" class="red">Reject</button>
+  <button id="muteBtn" class="grey">Mute</button>
+  <button id="hangupBtn" class="red">Hang up</button>
+</div>
+<audio id="remoteAudio" autoplay></audio>
 <form id="send">
   <input id="text" autocomplete="off" placeholder="Message everyone, or /msg name text" disabled>
   <button id="sendBtn" disabled>Send</button>
 </form>
-<div class="hint">Commands: /msg &lt;user&gt; &lt;text&gt; &middot; /users &middot; /ping &middot; /quit &middot; @bot help &middot; click a name to message privately</div>
+<div class="hint">Commands: /msg &lt;user&gt; &lt;text&gt; &middot; /call &lt;user&gt; (voice) &middot; /users &middot; /ping &middot; /quit &middot; @bot help &middot; click a name to message privately</div>
 
 <div id="join">
   <div class="box">
@@ -204,8 +221,12 @@ function handleMessage(m) {
   } else if (m.type === 'dm') {
     addLine('dm', '<span class="t">' + timeText(m.ts) + '</span><span class="who">' + escapeHtml(m.from) + ' &rarr; ' + escapeHtml(m.to) + '</span> (private): ' + escapeHtml(m.text));
 
+  } else if (m.type === 'call') {
+    handleCallMessage(m);
+
   } else if (m.type === 'system') {
     addLine('sys', escapeHtml(m.text));
+    if (m.event === 'leave' && m.username === callWith) endCall(m.username + ' left, call ended.');
     if (m.event === 'bye') joined = false; // we chose to leave: do not reconnect
 
   } else if (m.type === 'users') {
@@ -226,6 +247,8 @@ function handleMessage(m) {
       el('joinErr').textContent = m.message;
     } else {
       addLine('err', escapeHtml(m.message));
+      // Our call could not be placed (e.g. we called a terminal user).
+      if (callState === 'calling' && m.message.indexOf(callWith) !== -1) endCall(null);
     }
   }
 }
@@ -234,7 +257,8 @@ function showUsers(list) {
   let html = '';
   for (const name of list) {
     const you = name === myName ? ' (you)' : '';
-    html += '<li data-u="' + escapeHtml(name) + '">' + escapeHtml(name) + you + '</li>';
+    const callButton = name === myName ? '' : '<button class="callBtn" data-call="' + escapeHtml(name) + '" title="Voice call">&#128222;</button>';
+    html += '<li data-u="' + escapeHtml(name) + '">' + escapeHtml(name) + you + callButton + '</li>';
   }
   el('users').innerHTML = html;
 }
@@ -267,6 +291,7 @@ document.addEventListener('visibilitychange', function () {
 
 // Click a name in the user list to start a private message.
 el('users').addEventListener('click', function (e) {
+  if (e.target.dataset && e.target.dataset.call) return startCall(e.target.dataset.call);
   const name = e.target.dataset && e.target.dataset.u;
   if (name && name !== myName) {
     el('text').value = '/msg ' + name + ' ';
@@ -295,6 +320,9 @@ el('send').addEventListener('submit', function (e) {
   } else if (text === '/ping') {
     userAskedPing = true;
     message = { type: 'ping', t: Date.now() };
+  } else if (text.startsWith('/call ')) {
+    el('text').value = '';
+    return startCall(text.slice(6).trim());
   } else if (text.startsWith('/msg ')) {
     const parts = text.split(' ');           // ["/msg", "name", "hello", "there"]
     const to = parts[1];
@@ -312,6 +340,218 @@ el('send').addEventListener('submit', function (e) {
     reconnectIfNeeded();
   }
 });
+
+// ===========================================================================
+// VOICE CALLS (WebRTC)
+// ===========================================================================
+// How a call works:
+//   1. SIGNALING over our WebSocket (TCP): the two browsers swap a few small
+//      setup messages through the chat server: an "offer", an "answer", and
+//      "ice" messages that list the IP addresses and ports where each browser
+//      can receive audio.
+//   2. MEDIA over UDP: once they know each other's address, the browsers send
+//      the audio DIRECTLY to each other (peer to peer), as RTP packets over
+//      UDP. The audio never passes through our server.
+//
+// Why UDP for voice? A late audio packet is useless: it is better to skip it
+// than to wait for TCP to retransmit it. So chat text uses TCP (every message
+// must arrive, in order) and voice uses UDP (low delay matters more).
+//
+// STUN server: a public helper that tells a browser its own public IP:port
+// (useful when it sits behind a home router / NAT).
+const RTC_CONFIG = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+let callState = 'idle';  // idle | calling | ringing | in-call
+let callWith = null;     // the other person's username
+let pc = null;           // the RTCPeerConnection (the WebRTC connection)
+let localStream = null;  // our microphone
+let incomingOffer = null;
+let waitingIce = [];     // ice messages that arrived before we were ready
+let callStart = 0;
+let callTimer = null;
+
+function sendCall(action, data) {
+  send({ type: 'call', to: callWith, action: action, data: data || null });
+}
+
+function canUseMicrophone() {
+  // Browsers only allow the microphone on https:// pages or on localhost.
+  if (window.isSecureContext && navigator.mediaDevices) return true;
+  addLine('err', 'Voice calls need the microphone, which browsers only allow on https:// or localhost.');
+  return false;
+}
+
+// Create the WebRTC connection and connect our microphone to it.
+async function setUpConnection() {
+  localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  pc = new RTCPeerConnection(RTC_CONFIG);
+  for (const track of localStream.getTracks()) pc.addTrack(track, localStream);
+
+  // Every address:port where we can receive audio is sent to the other side.
+  pc.onicecandidate = function (e) {
+    if (e.candidate) sendCall('ice', e.candidate);
+  };
+  // The other person's audio arrives: play it.
+  pc.ontrack = function (e) {
+    el('remoteAudio').srcObject = e.streams[0];
+  };
+  pc.onconnectionstatechange = function () {
+    if (pc && pc.connectionState === 'connected') callConnected();
+    if (pc && pc.connectionState === 'failed') endCall('Call failed: the two browsers could not reach each other.');
+  };
+}
+
+// Use ice messages now, or keep them until the connection is ready for them.
+async function addWaitingIce() {
+  if (!pc || !pc.remoteDescription) return;
+  for (const candidate of waitingIce) {
+    try { await pc.addIceCandidate(candidate); } catch (err) { /* ignore a bad candidate */ }
+  }
+  waitingIce = [];
+}
+
+// ---- making a call --------------------------------------------------------
+
+async function startCall(name) {
+  if (!name || name === myName) return;
+  if (callState !== 'idle') return addLine('err', 'You are already in a call.');
+  if (!canUseMicrophone()) return;
+
+  callState = 'calling';
+  callWith = name;
+  showCallBar('Calling ' + name + '...', ['hangupBtn']);
+  try {
+    await setUpConnection();
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    sendCall('offer', pc.localDescription);
+  } catch (err) {
+    endCall('Could not start the call: ' + err.message);
+  }
+}
+
+// ---- answering a call -----------------------------------------------------
+
+async function acceptCall() {
+  if (callState !== 'ringing') return;
+  if (!canUseMicrophone()) return rejectCall();
+  showCallBar('Connecting to ' + callWith + '...', ['hangupBtn']);
+  try {
+    await setUpConnection();
+    await pc.setRemoteDescription(incomingOffer);
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    sendCall('answer', pc.localDescription);
+    await addWaitingIce();
+  } catch (err) {
+    sendCall('end');
+    endCall('Could not answer the call: ' + err.message);
+  }
+}
+
+function rejectCall() {
+  sendCall('reject');
+  endCall(null);
+}
+
+// ---- messages about calls from the server ---------------------------------
+
+async function handleCallMessage(m) {
+  if (m.action === 'offer') {
+    if (callState !== 'idle') {
+      // Already busy: tell the caller, without disturbing our current call.
+      return send({ type: 'call', to: m.from, action: 'busy' });
+    }
+    callState = 'ringing';
+    callWith = m.from;
+    incomingOffer = m.data;
+    waitingIce = [];
+    showCallBar('&#128222; ' + escapeHtml(m.from) + ' is calling you', ['acceptBtn', 'rejectBtn']);
+    return;
+  }
+
+  if (m.from !== callWith) return; // a message about some other (old) call
+
+  if (m.action === 'answer' && pc) {
+    await pc.setRemoteDescription(m.data);
+    await addWaitingIce();
+  } else if (m.action === 'ice') {
+    waitingIce.push(m.data);
+    await addWaitingIce();
+  } else if (m.action === 'reject') {
+    endCall(m.from + ' declined the call.');
+  } else if (m.action === 'busy') {
+    endCall(m.from + ' is busy in another call.');
+  } else if (m.action === 'end') {
+    endCall(m.from + ' hung up.');
+  }
+}
+
+// ---- during and after a call ----------------------------------------------
+
+function callConnected() {
+  if (callState === 'in-call') return;
+  callState = 'in-call';
+  callStart = Date.now();
+  addLine('sys', 'Voice call with ' + escapeHtml(callWith) + ' connected (audio goes browser-to-browser over UDP).');
+  const update = function () {
+    showCallBar('In call with <b>' + escapeHtml(callWith) + '</b> &middot; ' + callDuration(), ['muteBtn', 'hangupBtn']);
+  };
+  update();
+  callTimer = setInterval(update, 1000);
+}
+
+function callDuration() {
+  const s = Math.floor((Date.now() - callStart) / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+function hangUp() {
+  if (callState === 'idle') return;
+  sendCall('end');
+  endCall('You ended the call.');
+}
+
+// Clean everything up. `reason` is shown in the chat (null = show nothing).
+function endCall(reason) {
+  if (callState === 'in-call' && reason) reason += ' (' + callDuration() + ')';
+  if (reason) addLine('sys', escapeHtml(reason));
+  clearInterval(callTimer);
+  if (pc) pc.close();
+  if (localStream) localStream.getTracks().forEach(function (t) { t.stop(); }); // turn the mic off
+  el('remoteAudio').srcObject = null;
+  pc = null;
+  localStream = null;
+  incomingOffer = null;
+  waitingIce = [];
+  callState = 'idle';
+  callWith = null;
+  el('muteBtn').textContent = 'Mute';
+  el('callBar').classList.remove('show');
+}
+
+function toggleMute() {
+  if (!localStream) return;
+  const track = localStream.getAudioTracks()[0];
+  track.enabled = !track.enabled;
+  el('muteBtn').textContent = track.enabled ? 'Mute' : 'Unmute';
+}
+
+// Show the call bar with a text and only the buttons we need right now.
+function showCallBar(html, buttons) {
+  el('callText').innerHTML = html;
+  for (const id of ['acceptBtn', 'rejectBtn', 'muteBtn', 'hangupBtn']) {
+    el(id).style.display = buttons.indexOf(id) !== -1 ? '' : 'none';
+  }
+  el('callBar').classList.add('show');
+}
+
+el('acceptBtn').addEventListener('click', acceptCall);
+el('rejectBtn').addEventListener('click', rejectCall);
+el('muteBtn').addEventListener('click', toggleMute);
+el('hangupBtn').addEventListener('click', hangUp);
+// Closing the tab hangs up, so the other person is not left waiting.
+window.addEventListener('beforeunload', hangUp);
 </script>
 </body>
 </html>

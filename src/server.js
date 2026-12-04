@@ -13,6 +13,10 @@
 // Both ports are TCP. The difference: on port 5000 WE do the message framing
 // (see protocol.js); on port 8080 the WebSocket protocol does the framing for us.
 //
+// Voice calls: the server only forwards the call SETUP messages (over TCP).
+// The audio itself goes directly between the two browsers over UDP (WebRTC),
+// so this server never opens a UDP port. See room.js handleCall().
+//
 // Run:  node src/server.js        (settings come from environment variables)
 // ---------------------------------------------------------------------------
 
@@ -151,7 +155,7 @@ const httpServer = http.createServer((req, res) => {
   res.end('Not found');
 });
 
-const wss = new WebSocketServer({ server: httpServer, maxPayload: 8 * 1024 });
+const wss = new WebSocketServer({ server: httpServer, maxPayload: 16 * 1024 }); // 16 KB: room for voice-call setup messages
 
 wss.on('connection', (ws, req) => {
   const sock = req.socket; // the underlying TCP socket
